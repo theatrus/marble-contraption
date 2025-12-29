@@ -39,13 +39,13 @@ This project implements a 9-stage pipeline to create complex marble tracks that 
 - [x] CLAUDE.md documentation
 - [x] **Stage 1: Path Definition** - Smooth B-spline paths with curvature analysis
 - [x] **Stage 2: Physics Simulation** - Velocity profiles, banking angles, validation  
+- [x] **Stage 3: Collision Detection** - Self-intersection detection and classification
 - [x] **Reproducibility System** - Seed management, project serialization
 
 ### 🔄 In Progress
-- [ ] Stage 3: Collision Detection
+- [ ] Stage 4: Track Generation
 
 ### 📋 Planned
-- [ ] Stage 3: Collision Detection module
 - [ ] Stage 4: Track Generation module (Build123d BREP)
 - [ ] Stage 5: Support Volume Definition module
 - [ ] Stage 6: Space Colonization module

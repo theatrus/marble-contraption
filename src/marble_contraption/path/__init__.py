@@ -18,6 +18,16 @@ from .physics_sim import (
     analyze_physics_simulation,
 )
 
+from .collision import (
+    IntersectionType,
+    Intersection,
+    CollisionReport,
+    CollisionDetector,
+    SwitchbackFeature,
+    analyze_collision_report,
+    create_collision_test_track,
+)
+
 __all__ = [
     "PathPoint",
     "TrackPath", 
@@ -31,4 +41,11 @@ __all__ = [
     "PhysicsSimulation",
     "PhysicsSimulator",
     "analyze_physics_simulation",
+    "IntersectionType",
+    "Intersection",
+    "CollisionReport",
+    "CollisionDetector",
+    "SwitchbackFeature",
+    "analyze_collision_report",
+    "create_collision_test_track",
 ]
