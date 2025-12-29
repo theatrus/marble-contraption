@@ -208,3 +208,22 @@ def lateral_g_force(velocity: float, radius: float, gravity: float = 9.81) -> fl
         Lateral acceleration in g's
     """
     return centripetal_acceleration(velocity, radius) / gravity
+
+
+def minimum_radius_for_g_limit(velocity: float, max_lateral_g: float, gravity: float = 9.81) -> float:
+    """
+    Calculate minimum curve radius for a given G-force limit.
+    
+    Args:
+        velocity: Marble velocity in m/s
+        max_lateral_g: Maximum lateral acceleration in g's
+        gravity: Gravitational acceleration in m/s²
+        
+    Returns:
+        Minimum radius in m
+        
+    Formula: r_min = v² / (max_g × g)
+    """
+    if velocity <= 0 or max_lateral_g <= 0:
+        return 0.0
+    return velocity**2 / (max_lateral_g * gravity)

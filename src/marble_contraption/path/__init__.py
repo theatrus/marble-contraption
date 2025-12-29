@@ -28,6 +28,16 @@ from .collision import (
     create_collision_test_track,
 )
 
+from .curve_generator import (
+    CurveType,
+    TransitionType,
+    CurveSection,
+    CurveGeneratorConfig,
+    CurveGenerator,
+    create_configurable_track,
+    create_preset_configurations,
+)
+
 __all__ = [
     "PathPoint",
     "TrackPath", 
@@ -48,4 +58,11 @@ __all__ = [
     "SwitchbackFeature",
     "analyze_collision_report",
     "create_collision_test_track",
+    "CurveType",
+    "TransitionType",
+    "CurveSection",
+    "CurveGeneratorConfig",
+    "CurveGenerator", 
+    "create_configurable_track",
+    "create_preset_configurations",
 ]
