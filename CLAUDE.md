@@ -40,13 +40,14 @@ This project implements a 9-stage pipeline to create complex marble tracks that 
 - [x] **Stage 1: Path Definition** - Smooth B-spline paths with curvature analysis
 - [x] **Stage 2: Physics Simulation** - Velocity profiles, banking angles, validation  
 - [x] **Stage 3: Collision Detection** - Self-intersection detection and classification
+- [x] **Stage 4: Track Generation** - Continuous loft-based 3D geometry with thin U-shaped profiles
 - [x] **Reproducibility System** - Seed management, project serialization
+- [x] **Demo Examples** - Square demo (L-shaped) and Serpentine demo (S-curves)
 
 ### 🔄 In Progress
-- [ ] Stage 4: Track Generation
+- [ ] Stage 5: Support Volume Definition
 
 ### 📋 Planned
-- [ ] Stage 4: Track Generation module (Build123d BREP)
 - [ ] Stage 5: Support Volume Definition module
 - [ ] Stage 6: Space Colonization module
 - [ ] Stage 7: Skeleton to Mesh module
@@ -136,7 +137,35 @@ src/marble_contraption/
 - Prioritize physics validation early in the pipeline
 - Focus on making each stage independently testable
 
+## Stage 4: Track Generation - Implementation Details
+
+### Key Achievements
+- **Continuous Track Generation**: Replaced segmented boolean operations with smooth loft between oriented profile sections
+- **Thin U-shaped Profiles**: Implemented elegant 2mm thick U-channels (21mm wide) optimized for 16mm marbles
+- **Robust Path Following**: Profiles maintain proper perpendicular orientation along complex curved paths
+- **Export Capabilities**: STL and STEP export for 3D printing and CAD editing
+
+### Technical Approach
+- **Loft Method**: Creates mathematically continuous surfaces between regularly spaced profile sections
+- **Profile Positioning**: Proper coordinate system management ensures U-channel always opens upward
+- **Path Sampling**: Every 10th path point used for profile positioning to balance quality vs complexity
+- **Error Handling**: Fixed numpy array comparison issues with individual coordinate checks
+
+### Validated Demos
+- **Square Demo**: L-shaped track (233mm, one 90° turn) → 13.9cm³ volume
+- **Serpentine Demo**: S-curves track (603mm, 3 curves) → 35.8cm³ volume
+
+## Next Steps: Stage 5 - Support Volume Definition
+
+The track generation is complete and working well. Next priority is implementing support structure generation:
+
+1. **Support Volume Definition**: Define attachment points and support regions below tracks
+2. **Space Colonization Algorithm**: Implement organic tree-like support growth
+3. **Integration**: Connect support generation with existing track geometry
+
 ## Development Memories
 
 - ALWAYS run python with uv
 - ALWAYS use `uv run` for all Python code execution
+- Track generation uses loft approach for continuous geometry (avoid boolean unions)
+- Profile orientation: ensure U-channel opening always faces upward (Z+)
