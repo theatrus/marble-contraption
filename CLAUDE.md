@@ -35,27 +35,54 @@ This project implements a 9-stage pipeline to create complex marble tracks that 
 
 ### ✅ Completed
 - [x] Project initialization with uv
-- [x] Basic project structure
+- [x] Basic project structure and dependencies
 - [x] CLAUDE.md documentation
+- [x] **Stage 1: Path Definition** - Smooth B-spline paths with curvature analysis
+- [x] **Stage 2: Physics Simulation** - Velocity profiles, banking angles, validation  
+- [x] **Reproducibility System** - Seed management, project serialization
 
 ### 🔄 In Progress
-- [ ] Core dependencies setup
-- [ ] Module structure design
+- [ ] Stage 3: Collision Detection
 
 ### 📋 Planned
-- [ ] Stage 1: Path Definition module
-- [ ] Stage 2: Physics Simulation module
 - [ ] Stage 3: Collision Detection module
-- [ ] Stage 4: Track Generation module
+- [ ] Stage 4: Track Generation module (Build123d BREP)
 - [ ] Stage 5: Support Volume Definition module
 - [ ] Stage 6: Space Colonization module
 - [ ] Stage 7: Skeleton to Mesh module
-- [ ] Stage 8: SDF Blending module
+- [ ] Stage 8: SDF Blending module (libfive)
 - [ ] Stage 9: Cube Segmentation module
 - [ ] Main pipeline integration
-- [ ] CLI interface
-- [ ] Example configurations
-- [ ] Testing suite
+- [ ] CLI interface with project management
+- [ ] Example track configurations
+- [ ] Comprehensive testing suite
+
+## Reproducibility Features
+
+The system now includes comprehensive reproducibility management:
+
+### Seed Management
+- **Master Seed**: Single seed that deterministically generates all sub-seeds
+- **Stage-Specific Seeds**: Separate seeds for path, physics, and support generation
+- **Automatic Generation**: Sub-seeds auto-generated from master seed if not specified
+
+### Project Management
+```bash
+# Create reproducible project
+uv run python -c "
+from marble_contraption.core import create_reproducible_project
+project = create_reproducible_project('my_track', master_seed=12345)
+"
+
+# Projects automatically saved with unique hash identifiers
+# Example: my_track_a1b2c3d4e5f6.json
+```
+
+### Key Features
+- **Identical Results**: Same seed always produces identical output
+- **Project Hashing**: Unique hash based on all configuration parameters  
+- **Data Provenance**: All outputs include metadata linking back to source project
+- **Serialization**: Complete project state saved as JSON for sharing/version control
 
 ## Development Commands
 

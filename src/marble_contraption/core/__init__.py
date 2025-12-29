@@ -7,6 +7,7 @@ from .config import (
     SupportConfig,
     BlendingConfig,
     PrintConfig,
+    ReproducibilityConfig,
     ProjectConfig,
 )
 
@@ -21,6 +22,13 @@ from .physics import (
     lateral_g_force,
 )
 
+from .project import (
+    ProjectManager,
+    create_reproducible_project,
+    list_projects,
+    create_example_projects,
+)
+
 __all__ = [
     "MarbleConfig",
     "TrackConfig",
@@ -28,6 +36,7 @@ __all__ = [
     "SupportConfig",
     "BlendingConfig",
     "PrintConfig",
+    "ReproducibilityConfig",
     "ProjectConfig",
     "banking_angle",
     "velocity_from_height", 
@@ -37,4 +46,8 @@ __all__ = [
     "projectile_motion",
     "centripetal_acceleration",
     "lateral_g_force",
+    "ProjectManager",
+    "create_reproducible_project",
+    "list_projects",
+    "create_example_projects",
 ]

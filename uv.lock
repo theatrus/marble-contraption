@@ -791,6 +791,12 @@ wheels = [
 ]
 
 [[package]]
+name = "libfive"
+version = "0.1.0a3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a2/56/33b3a7347f9c558836787680ddb93510a5c38a869c31d5cfe76cb8b617fb/libfive-0.1.0a3.tar.gz", hash = "sha256:08f17580fe0eeb9e7e91ef4c68a460b026aea593bd6bf88560244243ac89e19c", size = 14245 }
+
+[[package]]
 name = "librt"
 version = "0.7.5"
 source = { registry = "https://pypi.org/simple" }
@@ -1032,11 +1038,15 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+sdf = [
+    { name = "libfive" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "black", marker = "extra == 'dev'", specifier = ">=23.0.0" },
     { name = "build123d", specifier = ">=0.5.0" },
+    { name = "libfive", marker = "extra == 'sdf'" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0.0" },
     { name = "numpy", specifier = ">=1.24.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0.0" },
