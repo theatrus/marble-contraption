@@ -1,0 +1,1 @@
+"""Optimized profile for Large Decorative (20.0mm) marbles."""\n\nfrom marble_contraption.track import TrackProfile\n\ndef get_profile():\n    """Get optimized profile for 20.0mm marbles."""\n    return TrackProfile.for_marble_size(20.0)\n

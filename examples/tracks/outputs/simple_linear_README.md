@@ -1,0 +1,1 @@
+# Simple Linear Track\n\nBasic straight track for testing and demonstration.\n\n## Specifications\n- **Length**: 316mm\n- **Profile**: Spherical channel for 16mm marbles\n- **Files**: `simple_linear_track.stl`, `simple_linear_track.step`\n\n## Usage\nPerfect for:\n- Testing 3D printing settings\n- Verifying marble physics\n- Learning the track generation system\n

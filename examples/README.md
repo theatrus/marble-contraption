@@ -1,8 +1,73 @@
-# Example Marble Contraption Projects
+# Marble Contraption Examples
 
-This directory contains example projects demonstrating the marble contraption generator capabilities.
+This directory contains organized examples demonstrating the marble contraption generation system.
 
-## Available Examples
+## Directory Structure
+
+```
+examples/
+├── README.md                 # This file
+├── tracks/                   # Complete track examples
+│   ├── simple_linear.py      # Basic straight track
+│   ├── serpentine_demo.py    # Curved track with physics
+│   └── outputs/              # Generated 3D files
+├── profiles/                 # Track profile examples
+│   ├── marble_profiles.py    # Profiles for different marble sizes
+│   └── outputs/              # Profile documentation
+├── serpentine_showcase/      # Legacy example project
+└── serpentine_improved/      # Legacy example project
+```
+
+## Quick Start
+
+### 1. Simple Linear Track
+```bash
+cd examples/tracks
+uv run python simple_linear.py
+```
+Creates a basic straight track perfect for testing.
+
+### 2. Serpentine Demo Track  
+```bash
+cd examples/tracks
+uv run python serpentine_demo.py
+```
+Creates a curved track showing the complete pipeline.
+
+### 3. Track Profiles
+```bash
+cd examples/profiles
+uv run python marble_profiles.py
+```
+Generates documentation for track profiles optimized for different marble sizes.
+
+## Generated Files
+
+Each example creates:
+- **STL files** - For 3D printing
+- **STEP files** - For CAD editing
+- **Documentation** - Technical specifications and usage notes
+
+## Track Profiles
+
+The system supports spherical channel profiles optimized for round marbles:
+
+| Marble Size | Diameter | Channel | Optimal For |
+|-------------|----------|---------|-------------|
+| Small       | 12mm     | 18×7mm  | Craft projects |
+| Standard    | 16mm     | 22×10mm | General use |
+| Large       | 20mm     | 26×12mm | Display pieces |
+| Jumbo       | 25mm     | 31×15mm | Showpieces |
+
+## Pipeline Stages Demonstrated
+
+1. **Stage 1**: Path Definition - Configurable curve generation
+2. **Stage 2**: Physics Simulation - Energy conservation, G-force validation  
+3. **Stage 3**: Collision Detection - Self-intersection checking
+4. **Stage 4**: Track Generation - 3D geometry with spherical profiles
+5. **Stage 5**: Support Generation - *(Coming next)*
+
+## Legacy Examples
 
 ### 1. Serpentine Showcase (`serpentine_showcase/`)
 **A complex demonstration track with challenging physics**
