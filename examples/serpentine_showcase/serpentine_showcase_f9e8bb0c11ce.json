@@ -1,0 +1,44 @@
+{
+  "marble": {
+    "diameter": 18.0,
+    "mass": 8.5
+  },
+  "track": {
+    "channel_clearance": 1.5,
+    "wall_thickness": 2.5,
+    "max_bank_angle": 55.0,
+    "friction_coefficient": 0.35
+  },
+  "physics": {
+    "efficiency": 0.88,
+    "gravity": 9.81,
+    "max_lateral_g": 2.5
+  },
+  "supports": {
+    "floor_z": 0.0,
+    "attractor_density": 60,
+    "cone_angle": 25.0,
+    "kill_distance": 2.5,
+    "influence_radius": 35.0,
+    "step_size": 2.5,
+    "min_radius": 1.0,
+    "max_radius": 5.0
+  },
+  "blending": {
+    "blend_radius": 4.0,
+    "resolution": 0.4
+  },
+  "printing": {
+    "cube_size": 150.0,
+    "overlap": 2.0,
+    "registration_type": "pins"
+  },
+  "reproducibility": {
+    "master_seed": 2024,
+    "path_seed": 378019464,
+    "support_seed": 1104465402,
+    "physics_seed": 855165536
+  },
+  "project_name": "serpentine_showcase",
+  "output_dir": "./examples/serpentine_showcase"
+}

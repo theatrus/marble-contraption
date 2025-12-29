@@ -1,0 +1,68 @@
+{
+  "metadata": {
+    "project_hash": "f9e8bb0c11ce",
+    "physics_seed": 855165536,
+    "project_name": "serpentine_showcase"
+  },
+  "physics_data": {
+    "is_valid": false,
+    "summary": {
+      "max_velocity": 1.9234734823787765,
+      "max_lateral_g": 2.518219182071921,
+      "max_bank_angle": 55.0,
+      "min_curve_radius": 79.91875660849423,
+      "total_length": 1301.7067220456127,
+      "height_drop": 299.99828169192335
+    },
+    "validation": {
+      "num_errors": 60,
+      "num_warnings": 1,
+      "errors": [
+        {
+          "location": 611.7717710099881,
+          "message": "Curve too tight: 94.7mm < min 98.0mm"
+        },
+        {
+          "location": 613.3976416583138,
+          "message": "Curve too tight: 90.8mm < min 98.3mm"
+        },
+        {
+          "location": 615.0254637378749,
+          "message": "Curve too tight: 87.3mm < min 98.7mm"
+        },
+        {
+          "location": 616.6558660552865,
+          "message": "Curve too tight: 84.8mm < min 99.0mm"
+        },
+        {
+          "location": 618.2893487622574,
+          "message": "Curve too tight: 85.9mm < min 99.4mm"
+        }
+      ],
+      "warnings": [
+        {
+          "location": 684.2648265534312,
+          "message": "High lateral g-force: 2.5g > 2.5g"
+        }
+      ]
+    },
+    "statistics": {
+      "velocity": {
+        "min": 0.0,
+        "max": 1.9234734823787765,
+        "mean": 1.2548957565124597,
+        "std": 0.5055940965564735
+      },
+      "lateral_g": {
+        "min": 0.0,
+        "max": 2.518219182071921,
+        "mean": 0.6190263170742729
+      },
+      "banking": {
+        "min": 0.0,
+        "max": 55.0,
+        "mean": 26.04984073755377
+      }
+    }
+  }
+}
