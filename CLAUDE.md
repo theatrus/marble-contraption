@@ -130,8 +130,13 @@ src/marble_contraption/
 
 ## Notes for Claude
 
+- ALWAYS use `uv run` for all Python executions
 - Always run tests and linting before committing changes
-- Use `uv run` for all Python executions
 - Follow the modular architecture outlined in the design document
 - Prioritize physics validation early in the pipeline
 - Focus on making each stage independently testable
+
+## Development Memories
+
+- ALWAYS run python with uv
+- ALWAYS use `uv run` for all Python code execution
