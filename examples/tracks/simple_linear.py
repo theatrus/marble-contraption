@@ -35,8 +35,12 @@ def create_simple_linear_track():
     
     print(f"   Path: {path.total_length:.0f}mm long")
     
-    # Use optimized spherical profile for standard 16mm marble
-    profile = TrackProfile.for_marble_size(16.0)
+    # Use thin U-shaped channel profile for standard 16mm marble
+    profile = TrackProfile(
+        style=TrackStyle.CHANNEL,
+        marble_diameter=16.0,
+        # The new thin profile parameters are handled in _create_channel_profile
+    )
     
     # Generate 3D track geometry
     geometry = create_track_geometry(path, profile=profile)

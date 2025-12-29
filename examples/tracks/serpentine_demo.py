@@ -16,6 +16,7 @@ from marble_contraption.path import (
 from marble_contraption.track import (
     create_track_geometry,
     TrackProfile,
+    TrackStyle,
     analyze_track_geometry
 )
 
@@ -58,8 +59,12 @@ def create_serpentine_demo():
     print(f"   Max velocity: {physics_analysis['summary']['max_velocity']:.2f} m/s")
     print(f"   Max G-force: {physics_analysis['summary']['max_lateral_g']:.1f}g")
     
-    # Create optimized track profile
-    profile = TrackProfile.for_marble_size(16.0)
+    # Create thin U-shaped channel profile
+    profile = TrackProfile(
+        style=TrackStyle.CHANNEL,
+        marble_diameter=16.0,
+        # The new thin profile parameters are handled in _create_channel_profile
+    )
     
     # Generate 3D geometry
     print("   🏗️  Generating track geometry...")
@@ -116,9 +121,10 @@ def export_serpentine_demo(demo_data, output_dir="examples/tracks/outputs"):
         f.write(f"- **Warnings**: {physics_analysis['validation']['num_warnings']}\\n\\n")
         
         f.write("## Track Profile\\n")
-        f.write("- **Design**: Spherical channel optimized for 16mm marbles\\n")
-        f.write("- **Channel**: Circular arc cradles the marble for smooth rolling\\n")
-        f.write("- **Clearance**: 3mm on each side for optimal performance\\n\\n")
+        f.write("- **Design**: Thin U-shaped channel optimized for 16mm marbles\\n")
+        f.write("- **Channel**: Smooth curved cradle for efficient marble rolling\\n")
+        f.write("- **Thickness**: Only 2mm thick for minimal material usage\\n")
+        f.write("- **Clearance**: 0.5mm around marble for optimal guidance\\n\\n")
         
         f.write("## Files\\n")
         f.write(f"- `{stl_file.name}` - 3D printable model\\n")

@@ -1,6 +1,7 @@
 """Stage 4: Track Generation - Create 3D track geometry using Build123d."""
 
 import numpy as np
+import math
 from dataclasses import dataclass, field
 from typing import List, Tuple, Optional, Dict, Any
 from enum import Enum
@@ -206,68 +207,50 @@ class TrackGenerator:
             raise ValueError(f"Unsupported track style: {self.profile.style}")
     
     def _create_channel_profile(self) -> Any:
-        """Create open channel profile with spherical section for marble."""
-        # Create a profile that cradles a round marble
+        """Create thin U-shaped marble track profile - just curved channel with thin walls."""
+        from build123d import BuildSketch, Circle
         
-        # Calculate optimal profile dimensions for marble
+        # Calculate dimensions for a thin, elegant marble track
         marble_radius = self.profile.marble_diameter / 2
         
-        # Channel should be a partial circle to cradle the marble
-        # Use a semicircle slightly larger than the marble
-        channel_radius = marble_radius + 1.0  # 1mm clearance
+        # Very thin profile design - only ~2mm thick total
+        track_thickness = 2.0  # Total track thickness
+        clearance = 0.5  # Clearance around marble
         
-        # Outer dimensions
-        outer_width = self.profile.channel_width + 2 * self.profile.wall_thickness
-        outer_height = self.profile.floor_thickness + self.profile.wall_height
+        # Create inner and outer radii for the U-shaped channel
+        inner_radius = marble_radius + clearance  # Channel radius (marble + clearance)
+        outer_radius = inner_radius + track_thickness  # Outer edge of track
         
-        # Create outer rectangular boundary
-        outer_box = Box(outer_width, outer_height, 1)  # 1mm thick for profile
+        with BuildSketch() as sk:
+            # 1. Create outer semicircle for the track outline (only lower half)
+            outer_circle = Circle(outer_radius)
+            
+            # 2. Create rectangle to cut away top half, leaving only U-shape
+            cut_height = outer_radius + 1  # Height to cut away the top
+            cut_rect = Rectangle(outer_radius * 3, cut_height)  # Wide rectangle
+            cut_rect = Pos(0, cut_height/2) * cut_rect  # Position above centerline
+            
+            # 3. Create inner semicircle (marble channel) to subtract
+            inner_circle = Circle(inner_radius)
+            inner_cut_rect = Rectangle(inner_radius * 3, inner_radius + 1)
+            inner_cut_rect = Pos(0, (inner_radius + 1)/2) * inner_cut_rect
         
-        # Create spherical channel cavity
-        # Use a cylinder to cut the circular channel
-        channel_cylinder = Cylinder(
-            radius=channel_radius,
-            height=2,  # Thicker than profile to ensure clean cut
-            align=(Align.CENTER, Align.CENTER, Align.CENTER)
-        )
+        # Boolean operations: 
+        # 1. Cut outer circle to make U-shape
+        outer_u = outer_circle - cut_rect
+        # 2. Cut inner circle to make channel
+        inner_channel = inner_circle - inner_cut_rect  
+        # 3. Subtract inner channel from outer U
+        track_profile = outer_u - inner_channel
         
-        # Position the cylinder to create the bottom-rounded channel
-        # The cylinder should be positioned so its top arc creates the channel bottom
-        cylinder_y_offset = self.profile.floor_thickness + channel_radius - self.profile.channel_depth
-        channel_cylinder = Pos(0, cylinder_y_offset, 0) * channel_cylinder
-        
-        # Also create side wall clearances - remove material for walls
-        left_clearance = Box(
-            self.profile.wall_thickness + 1, 
-            outer_height, 
-            2
-        )
-        left_clearance = Pos(-(outer_width/2 - self.profile.wall_thickness/2), 0, 0) * left_clearance
-        
-        right_clearance = Box(
-            self.profile.wall_thickness + 1, 
-            outer_height, 
-            2
-        )
-        right_clearance = Pos((outer_width/2 - self.profile.wall_thickness/2), 0, 0) * right_clearance
-        
-        # Create top opening - remove material above the marble path
-        top_opening = Box(
-            self.profile.channel_width,
-            self.profile.wall_height,
-            2
-        )
-        top_opening = Pos(0, self.profile.floor_thickness + self.profile.wall_height/2, 0) * top_opening
-        
-        # Subtract all cavities from outer box
-        channel_profile = outer_box - channel_cylinder - top_opening
-        
-        print(f"       Created spherical channel profile:")
+        print(f"       Created thin U-shaped marble track profile:")
         print(f"         Marble diameter: {self.profile.marble_diameter}mm")
-        print(f"         Channel radius: {channel_radius}mm")
-        print(f"         Profile area: {channel_profile.area:.1f}mm²")
+        print(f"         Track thickness: {track_thickness:.1f}mm")
+        print(f"         Inner radius: {inner_radius:.1f}mm (marble channel)")
+        print(f"         Outer radius: {outer_radius:.1f}mm") 
+        print(f"         Total width: {outer_radius * 2:.1f}mm")
         
-        return channel_profile
+        return track_profile
     
     def _create_tube_profile(self) -> Any:
         """Create enclosed tube profile."""
@@ -316,33 +299,129 @@ class TrackGenerator:
         print(f"   🛤️  Sweeping profile along {len(path.points)} path points...")
         
         try:
-            # For now, use a simpler approach: just extrude along the main direction
-            # Calculate the overall direction and length of the path
-            start_pos = np.array(path.points[0].position) / 1000  # Convert to meters
-            end_pos = np.array(path.points[-1].position) / 1000
+            # Build track from individual straight segments to avoid deformation  
+            from build123d import extrude, Vector, Location, Axis, Plane, Rotation
             
-            path_vector = end_pos - start_pos
-            path_length = np.linalg.norm(path_vector)
-            path_direction = path_vector / path_length if path_length > 0 else np.array([1, 0, 0])
+            print(f"   Building track from individual straight segments...")
             
-            print(f"   Simplified extrusion: {path_length*1000:.1f}mm along direction {path_direction}")
+            # Break path into straight line segments
+            path_segments = []
+            for i in range(len(path.points) - 1):
+                start_point = path.points[i].position
+                end_point = path.points[i + 1].position
+                
+                # Calculate segment vector and length
+                segment_vector = Vector(
+                    end_point[0] - start_point[0],
+                    end_point[1] - start_point[1], 
+                    end_point[2] - start_point[2]
+                )
+                segment_length = segment_vector.length
+                
+                if segment_length > 1.0:  # Only include segments longer than 1mm
+                    path_segments.append({
+                        'start': start_point,
+                        'end': end_point,
+                        'vector': segment_vector,
+                        'length': segment_length
+                    })
             
-            # Use simple linear extrusion
-            from build123d import Vector
-            extrude_vector = Vector(path_direction[0] * path_length, 
-                                   path_direction[1] * path_length, 
-                                   path_direction[2] * path_length)
+            print(f"   Creating {len(path_segments)} track segments...")
             
-            # Extrude the profile
-            track_solid = extrude(profile_sketch, amount=path_length, dir=extrude_vector)
+            # Create individual track segments
+            track_parts = []
             
-            print(f"   ✅ Linear extrusion successful")
+            for i, segment in enumerate(path_segments[::5]):  # Use every 5th segment to reduce complexity
+                start_pos = segment['start']
+                segment_vector = segment['vector']
+                segment_length = segment['length']
+                
+                # Calculate the direction angle in XY plane (ignoring Z for orientation)
+                direction_xy = Vector(segment_vector.X, segment_vector.Y, 0).normalized()
+                
+                # Create rotation to align profile with segment direction
+                # Profile needs to be perpendicular to the path direction
+                
+                # CRITICAL: Orient the profile so U-channel always opens upward (Z+)
+                # The profile was created in XY plane - we need to rotate it properly
+                
+                # Original sketch coordinate system:
+                # - Sketch X: width of U-channel
+                # - Sketch Y: U-channel opens in +Y direction  
+                # - Sketch Z: normal to sketch (extrusion direction)
+                
+                # Target coordinate system:
+                # - World Z: U-channel opens upward (+Z)
+                # - Extrusion direction: along segment_vector
+                # - Profile perpendicular to segment_vector
+                
+                segment_dir = segment_vector.normalized()
+                plane_origin = Vector(start_pos[0], start_pos[1], start_pos[2])
+                
+                # We need the plane normal to be the segment direction (for extrusion)
+                # and the plane's z_dir to be world Z (so sketch Y maps to world Z)
+                
+                # Calculate a vector in the plane that's perpendicular to world Z
+                world_z = Vector(0, 0, 1)
+                if abs(segment_dir.dot(world_z)) < 0.9:  # Not parallel to Z
+                    # Find vector in plane perpendicular to both segment and world Z
+                    in_plane_vector = world_z.cross(segment_dir).normalized()
+                else:
+                    # Segment is nearly vertical, use X direction
+                    in_plane_vector = Vector(1, 0, 0)
+                
+                # Create plane where:
+                # - Normal is segment direction (sketch Z maps to segment direction)
+                # - Z-axis is world Z (sketch Y maps to world Z for U opening upward)  
+                # - X-axis is in-plane vector (sketch X maps to this)
+                plane = Plane(origin=plane_origin, z_dir=segment_dir, x_dir=in_plane_vector)
+                
+                # Position profile on this plane
+                oriented_profile = plane * profile_sketch
+                
+                # Extrude along the segment vector to follow the path
+                segment_solid = extrude(oriented_profile, amount=segment_length, dir=segment_vector.normalized())
+                track_parts.append(segment_solid)
+            
+            print(f"   Joining {len(track_parts)} track segments...")
+            
+            # Join all segments using boolean union
+            if len(track_parts) == 1:
+                track_solid = track_parts[0]
+            else:
+                # Start with first part and union with all others
+                track_solid = track_parts[0]
+                for part in track_parts[1:]:
+                    track_solid = track_solid + part  # Boolean union in Build123d
+            
+            print(f"   ✅ Segmented track build successful - no profile deformation")
             return track_solid
             
         except Exception as e:
-            print(f"   ⚠️  Linear extrusion failed: {e}")
-            # Fall back to creating a simplified box
-            return self._create_fallback_geometry(path)
+            print(f"   ⚠️  Spline sweep failed: {e}")
+            print(f"   🔄 Falling back to linear extrusion...")
+            
+            # Fall back to linear extrusion
+            try:
+                # Calculate the overall direction and length of the path
+                start_pos = np.array(path.points[0].position)
+                end_pos = np.array(path.points[-1].position)
+                
+                path_vector = end_pos - start_pos
+                path_length = np.linalg.norm(path_vector)
+                
+                print(f"   Linear extrusion: {path_length:.1f}mm")
+                
+                # Simple linear extrusion along Z-axis
+                track_solid = extrude(profile_sketch, amount=path_length)
+                
+                print(f"   ✅ Linear extrusion successful")
+                return track_solid
+                
+            except Exception as e2:
+                print(f"   ⚠️  Linear extrusion also failed: {e2}")
+                # Fall back to creating a simplified box
+                return self._create_fallback_geometry(path)
     
     def _add_track_features(
         self, 
