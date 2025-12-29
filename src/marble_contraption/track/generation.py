@@ -299,102 +299,101 @@ class TrackGenerator:
         print(f"   🛤️  Sweeping profile along {len(path.points)} path points...")
         
         try:
-            # Build track from individual straight segments to avoid deformation  
-            from build123d import extrude, Vector, Location, Axis, Plane, Rotation
+            # Use loft between properly oriented profiles for continuous track
+            from build123d import loft, Vector, Plane
             
-            print(f"   Building track from individual straight segments...")
+            print(f"   Creating continuous track via loft between oriented profiles...")
             
-            # Break path into straight line segments
-            path_segments = []
-            for i in range(len(path.points) - 1):
-                start_point = path.points[i].position
-                end_point = path.points[i + 1].position
-                
-                # Calculate segment vector and length
-                segment_vector = Vector(
-                    end_point[0] - start_point[0],
-                    end_point[1] - start_point[1], 
-                    end_point[2] - start_point[2]
-                )
-                segment_length = segment_vector.length
-                
-                if segment_length > 1.0:  # Only include segments longer than 1mm
-                    path_segments.append({
-                        'start': start_point,
-                        'end': end_point,
-                        'vector': segment_vector,
-                        'length': segment_length
-                    })
+            # Create oriented profiles at regular intervals along the path
+            profile_sections = []
+            path_positions = []
             
-            print(f"   Creating {len(path_segments)} track segments...")
+            # Sample points along the path (every 10th point to reduce complexity)
+            for i in range(0, len(path.points), 10):
+                point = path.points[i]
+                path_positions.append(point.position)
             
-            # Create individual track segments
-            track_parts = []
+            # Ensure we include the last point (avoid array comparison)
+            if len(path_positions) == 0:
+                path_positions.append(path.points[-1].position)
+            else:
+                last_pos = path_positions[-1]
+                final_pos = path.points[-1].position
+                # Compare coordinates individually to avoid numpy array comparison error
+                if (last_pos[0] != final_pos[0] or 
+                    last_pos[1] != final_pos[1] or 
+                    last_pos[2] != final_pos[2]):
+                    path_positions.append(final_pos)
             
-            for i, segment in enumerate(path_segments[::5]):  # Use every 5th segment to reduce complexity
-                start_pos = segment['start']
-                segment_vector = segment['vector']
-                segment_length = segment['length']
-                
-                # Calculate the direction angle in XY plane (ignoring Z for orientation)
-                direction_xy = Vector(segment_vector.X, segment_vector.Y, 0).normalized()
-                
-                # Create rotation to align profile with segment direction
-                # Profile needs to be perpendicular to the path direction
-                
-                # CRITICAL: Orient the profile so U-channel always opens upward (Z+)
-                # The profile was created in XY plane - we need to rotate it properly
-                
-                # Original sketch coordinate system:
-                # - Sketch X: width of U-channel
-                # - Sketch Y: U-channel opens in +Y direction  
-                # - Sketch Z: normal to sketch (extrusion direction)
-                
-                # Target coordinate system:
-                # - World Z: U-channel opens upward (+Z)
-                # - Extrusion direction: along segment_vector
-                # - Profile perpendicular to segment_vector
-                
-                segment_dir = segment_vector.normalized()
-                plane_origin = Vector(start_pos[0], start_pos[1], start_pos[2])
-                
-                # We need the plane normal to be the segment direction (for extrusion)
-                # and the plane's z_dir to be world Z (so sketch Y maps to world Z)
-                
-                # Calculate a vector in the plane that's perpendicular to world Z
-                world_z = Vector(0, 0, 1)
-                if abs(segment_dir.dot(world_z)) < 0.9:  # Not parallel to Z
-                    # Find vector in plane perpendicular to both segment and world Z
-                    in_plane_vector = world_z.cross(segment_dir).normalized()
+            print(f"   Positioning profiles at {len(path_positions)} locations...")
+            
+            for i, pos in enumerate(path_positions):
+                # Calculate path direction at this point
+                if i == 0:
+                    # First point: use direction to next point
+                    if len(path_positions) > 1:
+                        next_pos = path_positions[1]
+                        path_dir = Vector(
+                            next_pos[0] - pos[0],
+                            next_pos[1] - pos[1],
+                            next_pos[2] - pos[2]
+                        ).normalized()
+                    else:
+                        path_dir = Vector(1, 0, 0)  # Default
+                elif i == len(path_positions) - 1:
+                    # Last point: use direction from previous point
+                    prev_pos = path_positions[i-1]
+                    path_dir = Vector(
+                        pos[0] - prev_pos[0],
+                        pos[1] - prev_pos[1],
+                        pos[2] - prev_pos[2]
+                    ).normalized()
                 else:
-                    # Segment is nearly vertical, use X direction
-                    in_plane_vector = Vector(1, 0, 0)
+                    # Middle points: use average direction for smoothness
+                    prev_pos = path_positions[i-1]
+                    next_pos = path_positions[i+1]
+                    
+                    dir_from = Vector(
+                        pos[0] - prev_pos[0],
+                        pos[1] - prev_pos[1],
+                        pos[2] - prev_pos[2]
+                    ).normalized()
+                    
+                    dir_to = Vector(
+                        next_pos[0] - pos[0],
+                        next_pos[1] - pos[1],
+                        next_pos[2] - pos[2]
+                    ).normalized()
+                    
+                    path_dir = (dir_from + dir_to).normalized()
+                
+                # Create plane perpendicular to path direction with U opening upward
+                plane_origin = Vector(pos[0], pos[1], pos[2])
+                world_z = Vector(0, 0, 1)
+                
+                # Calculate perpendicular vector for profile orientation
+                dot_product = path_dir.dot(world_z)
+                if abs(dot_product) < 0.9:  # Use abs() to avoid array comparison
+                    perp_vector = world_z.cross(path_dir).normalized()
+                else:
+                    perp_vector = Vector(1, 0, 0)
                 
                 # Create plane where:
-                # - Normal is segment direction (sketch Z maps to segment direction)
-                # - Z-axis is world Z (sketch Y maps to world Z for U opening upward)  
-                # - X-axis is in-plane vector (sketch X maps to this)
-                plane = Plane(origin=plane_origin, z_dir=segment_dir, x_dir=in_plane_vector)
+                # - Normal is path direction (for loft direction)
+                # - Z-dir is world Z (U opens upward)
+                # - X-dir is perpendicular vector
+                plane = Plane(origin=plane_origin, z_dir=path_dir, x_dir=perp_vector)
                 
                 # Position profile on this plane
-                oriented_profile = plane * profile_sketch
-                
-                # Extrude along the segment vector to follow the path
-                segment_solid = extrude(oriented_profile, amount=segment_length, dir=segment_vector.normalized())
-                track_parts.append(segment_solid)
+                positioned_profile = plane * profile_sketch
+                profile_sections.append(positioned_profile)
             
-            print(f"   Joining {len(track_parts)} track segments...")
+            print(f"   Lofting between {len(profile_sections)} profile sections...")
             
-            # Join all segments using boolean union
-            if len(track_parts) == 1:
-                track_solid = track_parts[0]
-            else:
-                # Start with first part and union with all others
-                track_solid = track_parts[0]
-                for part in track_parts[1:]:
-                    track_solid = track_solid + part  # Boolean union in Build123d
+            # Loft between all profile sections to create continuous track
+            track_solid = loft(profile_sections)
             
-            print(f"   ✅ Segmented track build successful - no profile deformation")
+            print(f"   ✅ Continuous loft successful - smooth track geometry")
             return track_solid
             
         except Exception as e:
