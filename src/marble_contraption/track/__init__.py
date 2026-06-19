@@ -24,6 +24,8 @@ from .interface import (
 from .primitives import (
     ChannelProfile,
     make_curve,
+    make_helix_curve,
+    make_ramp,
     make_straight,
 )
 
@@ -48,5 +50,7 @@ __all__ = [
     # Kit-of-parts primitives.
     "ChannelProfile",
     "make_curve",
+    "make_helix_curve",
+    "make_ramp",
     "make_straight",
 ]

@@ -36,8 +36,12 @@ try:
         Locations,
         Mode,
         Plane,
+        Pos,
         Rectangle,
+        Rotation,
+        Vector,
         extrude,
+        loft,
         revolve,
     )
 
@@ -216,4 +220,126 @@ def make_curve(
         exit=exit_,
         kind="curve",
         meta={"radius": radius, "turn_deg": turn_deg, "hand": hand},
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Graded (sloped) primitives — M2.
+#
+# Every graded piece bakes a *fixed* pitch (the Grade magnitude) into its
+# geometry and carries an UP entry / DOWN exit port. Because the pitch is fixed
+# and intrinsic, the existing yaw-about-Z + 3D-translate placement mates two
+# graded pieces slope-continuously, and the grade-sum gate still refuses a flat
+# piece against a sloped one. A space-filling generator emits all-graded pieces
+# to get a continuous, monotone descent.
+# --------------------------------------------------------------------------- #
+def _grade_pitch_rad(grade: Grade) -> float:
+    pitch = abs(grade.pitch_deg)
+    if pitch <= 0:
+        raise ValueError("graded primitives need a non-flat grade")
+    return math.radians(pitch)
+
+
+def make_ramp(
+    profile: ChannelProfile,
+    length: float,
+    grade: Grade = Grade.DOWN_SMALL,
+    name: str = "ramp",
+) -> Segment:
+    """A straight that descends at the grade's pitch (the channel is routed into
+    an inclined ramp, so its cut faces stay perpendicular to travel)."""
+    if not BUILD123D_AVAILABLE:
+        raise RuntimeError("Build123d required to build geometry")
+    if length <= 0:
+        raise ValueError("length must be > 0")
+
+    phi = _grade_pitch_rad(grade)
+    flat = extrude(_u_channel_sketch(profile), amount=length)  # along +X
+
+    # Pitch the whole piece down about Y; pick the sign that lowers the +X end.
+    rot = Rotation(0, math.degrees(phi), 0)
+    if (rot * Pos(1, 0, 0)).position.Z > 0:
+        rot = Rotation(0, -math.degrees(phi), 0)
+    solid = rot * flat
+    exit_world = (rot * Pos(length, 0, 0)).position  # exit tracks the rotated solid exactly
+
+    entry = Port((0.0, 0.0, 0.0), Heading.W, Grade.UP_SMALL)
+    exit_ = Port((exit_world.X, exit_world.Y, exit_world.Z), Heading.E, Grade.DOWN_SMALL)
+    return Segment(
+        name=name,
+        solid=solid,
+        entry=entry,
+        exit=exit_,
+        kind="ramp",
+        meta={"length": length, "drop": -exit_world.Z, "grade_deg": math.degrees(phi)},
+    )
+
+
+def _section_on_frame(profile: ChannelProfile, origin, tangent):
+    """U-channel cross-section centred at ``origin``, perpendicular to ``tangent``,
+    with its opening held to world-up (so the marble stays cradled under gravity)."""
+    t = Vector(*tangent).normalized()
+    width_axis = Vector(0, 0, 1).cross(t).normalized()
+    pl = Plane(origin=Vector(*origin), x_dir=width_axis, z_dir=t)
+    with BuildSketch(pl) as sk:
+        Rectangle(profile.total_width, profile.total_height, align=(Align.CENTER, Align.MIN))
+        with Locations((0, profile.center_z)):
+            Circle(profile.channel_radius, mode=Mode.SUBTRACT)
+    return sk.sketch
+
+
+def make_helix_curve(
+    profile: ChannelProfile,
+    radius: float,
+    turn_deg: float = 90.0,
+    hand: str = "L",
+    grade: Grade = Grade.DOWN_SMALL,
+    name: str | None = None,
+) -> Segment:
+    """A curve that turns ``turn_deg`` in plan while descending at the grade's
+    pitch — a helical sweep. Built by lofting world-up-locked cross-sections along
+    the helix centreline (twist-free; the section count scales with the turn)."""
+    if not BUILD123D_AVAILABLE:
+        raise RuntimeError("Build123d required to build geometry")
+    if hand not in ("L", "R"):
+        raise ValueError("hand must be 'L' or 'R'")
+    legal_turns = (45.0, 90.0, 135.0, 180.0)
+    if not any(abs(turn_deg - t) < 1e-6 for t in legal_turns):
+        raise ValueError(f"turn_deg must be one of {legal_turns}; got {turn_deg}")
+    min_radius = profile.total_width / 2.0
+    if radius < min_radius:
+        raise ValueError(
+            f"radius {radius}mm is too small; must be >= {min_radius:.2f}mm"
+        )
+
+    phi = _grade_pitch_rad(grade)
+    sign = 1.0 if hand == "L" else -1.0
+    turn_rad = math.radians(turn_deg)
+    # dz/dtheta = -R*tan(phi) makes the helix tangent pitch exactly phi everywhere,
+    # so a ramp and a helix at the same grade join with no kink.
+    dz = radius * math.tan(phi)
+    n = max(8, int(turn_deg / 7.5))
+
+    def point(k):
+        th = turn_rad * k / n
+        return (radius * math.sin(th), sign * radius * (1 - math.cos(th)), -dz * th)
+
+    def tangent(k):
+        th = turn_rad * k / n
+        return (radius * math.cos(th), sign * radius * math.sin(th), -dz)
+
+    sections = [_section_on_frame(profile, point(k), tangent(k)) for k in range(n + 1)]
+    solid = loft(sections)
+
+    name = name or f"helix{int(turn_deg)}{hand}"
+    entry = Port((0.0, 0.0, 0.0), Heading.W, Grade.UP_SMALL)
+    exit_ = Port(point(n), Heading.from_angle(sign * turn_deg), Grade.DOWN_SMALL)
+    return Segment(
+        name=name,
+        solid=solid,
+        entry=entry,
+        exit=exit_,
+        kind="helix_curve",
+        meta={"radius": radius, "turn_deg": turn_deg, "hand": hand,
+              "drop": dz * turn_rad, "grade_deg": math.degrees(phi)},
     )

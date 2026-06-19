@@ -334,23 +334,27 @@ bridge the two with adapter pieces** — rather than collapsing to free-angle fl
 
 - ✅ arbitrary-angle **flat** revolve curves (60°, 90°) — watertight, euler 2.
 - ✅ **ramp** straight (flat profile tilted by grade) — watertight.
-- ⚠️ **helical** (sloped) curve via build123d `Helix` + `sweep` — first attempt
-  produced a degenerate 0.2 cm³ sliver (profile not correctly framed on the helix
-  start). **Main technical risk**; needs a correctly oriented section + up-locked
-  binormal (or an alternate construction). Resolve before relying on graded curves.
+- ✅ **helical** (sloped) curve — **resolved**. The degenerate sliver was a
+  profile-framing bug; building each cross-section directly on its computed helix
+  frame yields watertight curves (euler 2, ~matching the flat-curve volume) via
+  either a world-up-locked loft or a frenet sweep. The locked-up loft is used (it
+  keeps the channel opening world-up by construction).
 
 ### 9.4 M2 work breakdown (the "M2 parts")
 
-- **M2.1 — Pitched 3D contract.** Promote `place()` / `Port.transformed` from
-  Z-only rotation to a full rigid frame transform (yaw + pitch); `Port` carries
-  heading-angle + grade (pitch) + up. Flat (pitch 0) stays the tested special
-  case so M1 tests keep passing. Generalize `Heading` to angle-in-a-family
-  (square + hex), keeping the 8-dir names as constructors.
-- **M2.2 — Graded + hex primitives.** `make_ramp` (sloped straight ✓),
-  `make_helix_curve` (sloped arc — the risk in §9.3), the **±15° adapter** curve,
-  and 60° hex curves. Decide the seam policy (continuous grade through joints with
-  perpendicular cut faces, vs ramp-to-flat at joints — revisit the §4.4 V-notch
-  finding).
+- **M2.1 — Pitched placement.** ✅ **Done, and simpler than planned** — a *full*
+  rigid frame transform proved unnecessary. Each graded piece bakes a fixed pitch
+  (the Grade magnitude) into its geometry and carries UP-entry / DOWN-exit ports,
+  so the existing yaw-about-Z + 3D-translate `place()` mates two graded pieces
+  slope-continuously, and the grade-sum gate still refuses flat-meets-sloped. No
+  `interface.py` change. (The `Heading` hex-family generalization for Gosper is
+  tracked under M2.2.)
+- **M2.2 — Graded + hex primitives.** `make_ramp` ✅ and `make_helix_curve` ✅
+  (watertight; both descend at a fixed grade, and a ramp + helix at the same grade
+  join with no kink because the helix tangent pitch is held exactly equal). Still
+  to do: the **±15° adapter** curve, 60° hex curves + the hex heading family, and
+  the seam-policy decision (perpendicular cut faces — which the graded primitives
+  already produce — vs ramp-to-flat at joints; revisit the §4.4 V-notch finding).
 - **M2.3 — Space-filling generator** (`track/generators/spacefill.py`). An
   L-system engine parametrized by (axiom, rules, turn angle): Hilbert / Moore
   (90°, square rail) and Gosper (60°, hex rail). Expand → token string → collapse
@@ -366,3 +370,12 @@ bridge the two with adapter pieces** — rather than collapsing to free-angle fl
 M2.1 (pitched placement) → M2.2 ramp + helix curve (de-risk the sweep first) →
 M2.3 Hilbert (square, simplest to validate slope end-to-end) → Gosper (hex) +
 adapters. Each step keeps the M1 test suite green and adds tests.
+
+### 9.6 M2.1 results
+
+`tests/track/test_graded.py`: a ramp descends with run = L·cos θ and drop = L·sin θ;
+a 90° helix curve turns and descends; both are watertight single manifolds
+(euler 2). A `ramp · helix90L · ramp` chain mates at every joint, descends
+monotonically (0 → −16.7 → −34.4 → −51.1 mm), and is collision-free. A flat
+straight is refused against a sloped exit. **44 tests pass.** Next: M2.3 — the
+space-filling generator (Hilbert first), emitting all-graded pieces.
