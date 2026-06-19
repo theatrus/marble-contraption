@@ -1,0 +1,368 @@
+# Architecture Redux: Modular Track Segments
+
+> Status: proposed direction, with Milestone 1 implemented and validated.
+> Date: 2026-06-19.
+
+## 1. Why this document exists
+
+The project set out to generate 3D-printable marble tracks. Linear tracks print
+fine; **serpentine tracks break**. Investigation (see §3) shows the breakage is
+not a tuning problem — it is structural to the "one global spline, swept whole"
+model. This document records the diagnosis and proposes a redesign centred on a
+shared **interface contract** that makes connectable, printable segments the
+primary artifact.
+
+The new requirement that drives the redesign: track segments must **connect to
+each other**, with interfaces that are
+
+- planar faces, normals at **right angles or 45°**, and
+- at **defined grades** (flat, or a small fixed grade).
+
+That requirement is incompatible with a freeform global spline (a spline crosses
+any cut plane at an arbitrary angle and grade) and is the defining property of a
+**modular kit-of-parts** system.
+
+## 2. The architecture today (before the redux)
+
+```
+curve_generator.py          definition.py            generation.py
+(waypoint synthesis)   →    (one global B-spline)  →  (loft a U-channel
+ SERPENTINE/SPIRAL/...      splprep through ALL        through ~100 oriented
+ → control points           waypoints, 500 samples)    cross-sections)
+```
+
+- **Stage 1** synthesises waypoints for the *whole* run and fits a single
+  B-spline through them.
+- **Stage 4** sweeps one profile down the entire spline by lofting ~100
+  cross-sections, each oriented by `world_z × tangent` and then re-rotated for
+  banking.
+- **Stages 5–9** (supports, and crucially **segmentation with registration
+  features**) are stubs. `printing/` is empty — the part that would create
+  connectable interfaces was never built.
+
+## 3. Diagnosis: why serpentine fails (with evidence)
+
+Running `examples/tracks/serpentine_demo.py` exposes three independent failures
+that all trigger on curvature:
+
+1. **The path generator cannot honour `min_radius` on serpentines.** A demo
+   asking for `min_radius=80 mm` produces an **8.9 mm** min radius — the
+   waypoints fold back on themselves. The "physics fix" just deletes control
+   points (7 → 4) until it stumbles onto 51.5 mm, still below target, discarding
+   the requested curve detail. A straight line has infinite radius, so linear
+   never trips this.
+
+2. **The sweep frame is not parallel-transported, and banking adds twist.** Each
+   loft section is oriented from `world_z × tangent` (`generation.py:379`), then
+   re-rotated per section for banking (`:416`). On a straight track the tangent
+   is constant → sections are parallel → clean loft. On a serpentine the frame
+   swings and twists section-to-section, so the loft through 100+ sections is
+   fragile. OCCT reports "success" with no exception even when the result is
+   geometrically degenerate; a mesh can be edge-watertight yet self-intersecting,
+   which is **unprintable**.
+
+3. **The FLAT serpentine is literally a straight stick.** The flat demo passes
+   `physics_sim=None`, but the banking-summary block dereferences
+   `physics_sim.physics_points` unconditionally (`:433`) → `NoneType` exception
+   → silent **fallback to linear extrusion along Z** (`:475`). The exported
+   `serpentine_demo_track_FLAT.stl` is a 418 mm straight extrusion, not a
+   serpentine.
+
+   ```
+   ⚠️  Spline sweep failed: 'NoneType' object has no attribute 'physics_points'
+   🔄 Falling back to linear extrusion...
+   Linear extrusion: 417.8mm
+   ```
+
+The freeform "generate serpentine, sweep it whole" model fights us on three
+fronts at once.
+
+## 4. The redesign: one contract, two front ends, one back end
+
+```
+            ┌─────────────────────────────────────────────┐
+            │   INTERFACE CONTRACT  (track/interface.py)   │
+            │   Heading(8 @ 45°)  ·  Grade(flat|small)     │
+            │   Port(pos, heading, grade)                  │
+            │   Segment(solid, entry_port, exit_port)      │
+            │   mate(A,B) · place() · Track assembly        │
+            └───────────────▲─────────────────▲─────────────┘
+       emits segments       │                 │      emits segments
+   ┌────────────────────────┴───┐   ┌─────────┴──────────────────────┐
+   │ FRONT END A: KIT COMPOSER  │   │ FRONT END B: HYBRID SLICER     │
+   │ primitives.py              │   │ slicer.py (planned)            │
+   │ straight/curve45/curve90/  │   │ freeform spline → robust sweep │
+   │ grade-transition           │   │ → snap tangents to legal       │
+   │ serpentine = curve L/R seq │   │   headings/grades at stations  │
+   │                            │   │ → cut at vertical planes       │
+   └────────────────────────────┘   └────────────────────────────────┘
+                         │                       │
+            ┌────────────▼───────────────────────▼────────────┐
+            │  BACK END (shared, planned)                      │
+            │  registration features (keyed faces)             │
+            │  per-segment physics validation                  │
+            │  assembly: compose port transforms → preview     │
+            │  export: per-segment STL + assembly STEP/3MF +   │
+            │          connection manifest                     │
+            └──────────────────────────────────────────────────┘
+```
+
+A `Segment` is the **same object** whether it came from composing primitives or
+from slicing a freeform sweep. Registration, validation, assembly, and export
+are written once. The user gets both the robust kit option *and* the organic
+hybrid option without two parallel codebases.
+
+### 4.1 The contract
+
+- **Heading**: 8 unit vectors at 45° increments → right angles *and* 45s
+  natively. (`Heading` enum.)
+- **Grade**: enumerated channel pitch `{FLAT, DOWN_SMALL, UP_SMALL}` — a fixed
+  small pitch. (`Grade` enum.)
+- **Port** `(position, heading, grade)`, where `heading` is the **outward face
+  normal** (direction of travel leaving the segment through that face). Mating
+  face is a **vertical plane** normal to the heading — so interfaces are
+  literally square/45° in plan, easy to key, easy to print against the bed. Two
+  ports mate iff positions coincide, headings are opposed, and grades cancel
+  (`pitch(A) + pitch(B) == 0`).
+- **Lattice** (planned for the composer): straights snap to a square grid
+  cleanly (axial straights move `U`, diagonal straights move `(U, U)`). **Curves
+  do not snap so easily** — see the open question in §4.4; resolving curve/grid
+  registration is a prerequisite for the integer cell-occupancy collision scheme,
+  not a settled detail. Once it is resolved, independently printed segments line
+  up and collision detection becomes integer cell-occupancy instead of 3D
+  booleans.
+
+### 4.2 Why this kills the serpentine failures
+
+| Today's failure | Under this model |
+|---|---|
+| min-radius collapses to 9 mm | each curve is a fixed arc of a radius you choose (≥ min by construction) |
+| 100-section loft twists / self-intersects | each primitive is **one** revolve/extrude with a locked up vector |
+| FLAT path → `None` bug → straight stick | no global sweep; flat is just a segment with `Grade.FLAT` |
+| can't make connectable interfaces | square interfaces are the primitive's *output*, not an afterthought |
+
+Serpentine becomes `straight · curve90L · straight · curve90R · straight …` — a
+composition, not a wild spline.
+
+### 4.3 Geometry strategy (the robustness win)
+
+Every primitive is a **single, well-behaved operation** instead of a multi-
+section loft:
+
+- `straight` → **extrude** the U-channel profile along its normal.
+- `curve` (flat 45°/90°) → **revolve** the U-channel profile about a *vertical*
+  axis through the arc centre. Revolving about Z is exact, twist-free, and keeps
+  the channel opening pointed at +Z for the whole arc — the exact property the
+  loft failed to maintain.
+
+### 4.4 Deliberate simplifications / open questions
+
+- **Banking.** At the demo's 1.2 m/s / 1.6 g, banking is marginal. Keep joints
+  flat so interfaces stay square; if wanted later, bank only the *interior* of a
+  curve and ramp back to 0 at the ports. (Not in M1.)
+- **Grade convention.** `Port.grade` is the pitch measured along the port's own
+  heading. Because a mating face is shared by two opposed headings, a continuing
+  descent reads as `exit=DOWN_SMALL` on one side and `entry=UP_SMALL` on the
+  other (they sum to zero). Correct, but worth a second look for ergonomics.
+- **45° lattice snapping — known blocker (must resolve before M2).** A 90° turn
+  exits at `(R, R)`, which lands on a grid for `R = k·U`. A 45° turn exits at
+  `(R·sin45°, R·(1−cos45°)) = (0.707R, 0.293R)`; the ratio `1 + √2 ≈ 2.414` is
+  irrational, so **no radius makes both components integer multiples of one unit**
+  — a 45° curve cannot register on a single-unit square lattice, and the cell-
+  occupancy collision plan depends on it. Candidate resolutions: (a) a two-scale
+  lattice (axial `U`, diagonal `U·√2`) with the 45° radius chosen to span one
+  diagonal cell; (b) treat 45° turns as a *compound macro* (e.g. a pair) that
+  returns to the grid; or (c) drop hard snapping and rely on float port-mating
+  with a separate 3D collision pass.
+
+  **DECIDED (2026-06-19): option (c).** Ports already mate float-exact (~1e-13),
+  so the grid was only ever buying collision detection — which a direct 3D pass
+  provides without constraining geometry. The grid is dropped; 45° turns "just
+  work". The collision pass is implemented (`Track.collisions()` /
+  `solids_overlap()`, §8). The composer (M2) places primitives by port-mating and
+  validates the whole assembly with the collision pass.
+- **Grade is currently flat-curves-only; placement carries no pitch.** `place()`
+  rotates only about Z, and revolve-about-Z produces constant-elevation curves —
+  so today elevation changes only on straights and the `Grade` machinery, though
+  present in the contract, is not yet exercised by any primitive. A graded/helical
+  *curve* needs a richer transform (yaw + pitch, i.e. a full rigid transform) and
+  a sweep that is no longer a plain Z-revolve. Treat the placement transform and
+  the grade convention as **provisional** until a non-flat segment round-trips
+  through build → mate → assemble.
+- **Cut-face orientation on grades.** A *vertical* cut face is simplest to
+  mate/key/print, but a vertical plane through a pitched channel is an ellipse:
+  two graded ports only join slope-continuously if they share pitch and floor
+  height (`mates_with` currently checks neither). The alternative — face ⟂ tangent
+  — is the geometrically correct seam. Likely answer: **ramp grade to flat at every
+  interface** so all seams are flat-on-flat, and reserve pitch for segment
+  interiors. To decide with `grade-transition` (M2).
+
+## 5. What to keep / replace / add
+
+- **Keep**: `core/physics.py`, `path/physics_sim.py` (now per-segment),
+  `path/definition.py` spline (curve interiors + the hybrid slicer),
+  `TrackProfile`, the project/seed/export plumbing.
+- **Replace**: `generation.py`'s loft-of-many-sections → robust single-op sweep
+  used per segment. `curve_generator`'s freeform-only output → a composer; its
+  serpentine/spiral "intents" become composer macros.
+- **Add**: `track/interface.py` (contract ✅), `track/primitives.py` (kit ✅),
+  `track/composer.py` (front end A), `track/slicer.py` (front end B),
+  `track/registration.py` (keyed faces), `printing/assembly.py` (the long-empty
+  Stage 9).
+
+## 6. Milestones
+
+1. **Prove the spine** — `interface.py` + robust `straight` and `curve90`
+   (single-op, locked up) + mate two + export pieces + assembly + input
+   validation + unit tests. ✅ **Done** (see §7, §8).
+2. Curve/lattice blocker **resolved** (float-mating + 3D collision pass, §4.4);
+   collision pass + serpentine-as-composition **done** (§8). **The headline of M2
+   is sloped, space-filling track generation** — see the full plan in §9.
+3. Registration features (keyed/twin-pin faces) + assembly manifest +
+   manifold/printability gate.
+4. Hybrid slicer reusing the same contract.
+5. Supports (original Stages 5–8) per segment.
+
+## 7. Milestone 1 results
+
+`examples/tracks/modular_demo.py` builds a 120 mm straight + an 80 mm-radius
+90° left curve, mates them, and exports.
+
+- Pieces mate exactly: straight `exit=(120,0,0) E` ↔ curve `entry W`; assembled
+  open cursor lands at `(200, 80, 0) N` (matches `(L+R, R)` by hand).
+- Each exported piece is a **watertight single manifold** (`euler=2`,
+  `winding_consistent=True`) — printable as-is.
+- The assembly STL is intentionally two touching bodies (`euler=89`,
+  non-watertight as a single mesh) because pieces print separately and snap
+  together.
+
+This validates the geometry path on exactly the case (a curve) where the old
+loft path is fragile.
+
+## 8. Review findings & follow-ups (2026-06-19)
+
+A multi-agent review (geometry-correctness, design, runtime-adversarial,
+code-quality) plus a reflection gate audited the M1 code and this doc. Verdict:
+*solid spine, honest diagnosis, real watertight geometry — but the
+implementation didn't defend its own contract.* An independent agent confirmed
+the positive result: a 5-piece serpentine (`straight·curve90L·straight·curve90R·
+straight`) chains correctly, every joint mates at 0.0 mm, the union is a single
+watertight body, and L+R cancels back to heading E.
+
+**Fixed in this pass:**
+
+- `make_curve` now rejects `turn_deg` that is not in `{45, 90, 135, 180}` (the
+  old code silently snapped e.g. 30° to a 45° heading, making the exit port lie
+  about the geometry and kinking the marble path) and rejects radii below the
+  channel half-width (was an opaque OCCT error / silent mirror on negatives).
+- `ChannelProfile` validates on construction that the channel mouth is narrower
+  than the marble (the old default-but-tunable `retention` could silently build a
+  profile the marble falls out of) plus basic positivity checks.
+- `make_straight` rejects non-positive length.
+- `place()` is now genuinely CAD-free for `solid=None` (pure graph/validation),
+  and `Track.append` validates the joint *before* building geometry.
+- Added `tests/track/` — pure-algebra tests (mate rules, `place()` round-trips,
+  exit-coordinate formulas, heading snapping) run without the CAD backend;
+  geometry/validation tests are gated on build123d. `uv run --extra dev pytest`.
+
+**Added after the review (M2 groundwork, per the float-mating decision):**
+
+- `Track.collisions()` + `solids_overlap()` — the 3D collision pass. AABB
+  pre-filter then boolean-intersection volume; mated neighbours (shared planar
+  face, ~0 volume) are not flagged. Tested both ways: a serpentine reports no
+  collision; a 360° loop that retraces its first leg is caught.
+- `examples/tracks/modular_serpentine.py` — the marquee case the old loft
+  pipeline could not build: `straight·curve90L·straight·curve90R·straight`,
+  assembled by port-mating, asserted collision-free, exported as 5 printable
+  pieces + 1 assembly.
+
+**Still open (tracked above, not yet fixed):**
+
+- The §4.4 **curve/lattice blocker** — must be resolved before the composer (M2).
+- **Grade is decorative** until a primitive emits a non-FLAT port and the
+  placement transform gains a pitch term (§4.4). The grade sign convention needs
+  an explicit invariant + an end-to-end graded round-trip test before first use.
+- **Graded-seam continuity** — `mates_with` checks grade-sum but not floor-Z or
+  pitch phase; decide vertical-face-with-flat-ramp vs face-⟂-tangent (§4.4).
+- **Contract gaps for deferred stages** — `Port` has no roll/key polarity for M3
+  registration; `Segment` has exactly two ports (no junctions/merges/loops);
+  `mates_with` tolerance ignores real print-fit clearance; `Track.append` has no
+  3D collision check. Revisit the contract as each stage lands.
+- **Legacy/modular API coexistence** — `generation.py`'s loft path and
+  `TrackProfile` are still exported alongside the modular API with no deprecation
+  signal, and `TrackProfile` vs `ChannelProfile` is a confusing near-collision.
+  Decide the legacy path's fate (deprecate / move to `track.legacy`).
+
+## 9. M2 plan: sloped, space-filling track generation
+
+### 9.1 Motivation
+
+Tracks today are flat (§4.4: grade is decorative; revolve-about-Z makes constant-
+elevation curves). M2's goal is **descending tracks generated from space-filling
+curves**, which pack maximal track length and height drop into a compact
+footprint — exactly what a gravity-driven marble run wants. The space-filling
+curve routes the track in plan (XY); **Z descends monotonically with arc length**
+so the marble always rolls downhill while the track snakes back and forth.
+
+Key physical constraint: a uniformly *tilted flat* curve does **not** make the
+marble follow the path — it rolls down the plane's gradient, cutting across the
+channel. The channel floor must descend **along its own travel direction
+everywhere**: ramps for straights, **helical** arcs for curves.
+
+### 9.2 The 60°/90° problem → discrete heading families + adapters
+
+A **Gosper (flowsnake)** curve turns 60° (hexagonal); **Hilbert / Moore / Peano**
+turn 90° (square). Our `Heading` is the 45° family (8 dirs), so 90° fits but 60°
+does not.
+
+**Resolution (decided): keep discrete, validated headings; add a hex family and
+bridge the two with adapter pieces** — rather than collapsing to free-angle floats.
+
+- `Heading` becomes an angle drawn from a named family: **square** {0,45,…,315}
+  and **hex** {0,60,…,300}.
+- A Gosper curve lives entirely on the hex rail (60° turns, internally
+  consistent — the spike confirmed 60° arcs are watertight).
+- An **adapter** primitive — a small **±15°** curve — bridges the rails: the
+  nearest square heading to each hex heading is 15° away (60→45, 120→135,
+  240→225, 300→315; 0 and 180 already coincide). One adapter (L/R, 15°) snaps any
+  hex heading back onto the 45° grid where a Gosper block meets straights or
+  another block.
+- This mirrors physical track kits (which ship transition/adapter pieces) and
+  keeps mating verifiable on discrete headings.
+
+### 9.3 Geometry feasibility (spike, 2026-06-19)
+
+- ✅ arbitrary-angle **flat** revolve curves (60°, 90°) — watertight, euler 2.
+- ✅ **ramp** straight (flat profile tilted by grade) — watertight.
+- ⚠️ **helical** (sloped) curve via build123d `Helix` + `sweep` — first attempt
+  produced a degenerate 0.2 cm³ sliver (profile not correctly framed on the helix
+  start). **Main technical risk**; needs a correctly oriented section + up-locked
+  binormal (or an alternate construction). Resolve before relying on graded curves.
+
+### 9.4 M2 work breakdown (the "M2 parts")
+
+- **M2.1 — Pitched 3D contract.** Promote `place()` / `Port.transformed` from
+  Z-only rotation to a full rigid frame transform (yaw + pitch); `Port` carries
+  heading-angle + grade (pitch) + up. Flat (pitch 0) stays the tested special
+  case so M1 tests keep passing. Generalize `Heading` to angle-in-a-family
+  (square + hex), keeping the 8-dir names as constructors.
+- **M2.2 — Graded + hex primitives.** `make_ramp` (sloped straight ✓),
+  `make_helix_curve` (sloped arc — the risk in §9.3), the **±15° adapter** curve,
+  and 60° hex curves. Decide the seam policy (continuous grade through joints with
+  perpendicular cut faces, vs ramp-to-flat at joints — revisit the §4.4 V-notch
+  finding).
+- **M2.3 — Space-filling generator** (`track/generators/spacefill.py`). An
+  L-system engine parametrized by (axiom, rules, turn angle): Hilbert / Moore
+  (90°, square rail) and Gosper (60°, hex rail). Expand → token string → collapse
+  runs → emit primitives; distribute a global height drop by arc length into
+  per-segment grade; controls for order, footprint (cell ≥ 2·radius), height drop,
+  marble profile; bracket the output with adapters onto the 45° rail. Emit a
+  `Track`, validate with the collision pass, export pieces + assembly.
+- **M2.4 — Composer.** The general kit composer; the space-filling generator is
+  one front-end producing its spec.
+
+### 9.5 Suggested sequencing
+
+M2.1 (pitched placement) → M2.2 ramp + helix curve (de-risk the sweep first) →
+M2.3 Hilbert (square, simplest to validate slope end-to-end) → Gosper (hex) +
+adapters. Each step keeps the M1 test suite green and adds tests.

@@ -10,12 +10,43 @@ from .generation import (
     analyze_track_geometry,
 )
 
+# Modular kit-of-parts architecture (the interface-contract redux).
+from .interface import (
+    Grade,
+    Heading,
+    Port,
+    Segment,
+    Track,
+    place,
+    placement_transform,
+    solids_overlap,
+)
+from .primitives import (
+    ChannelProfile,
+    make_curve,
+    make_straight,
+)
+
 __all__ = [
+    # Legacy continuous-sweep API (Stage 4).
     "TrackStyle",
-    "TrackProfile", 
+    "TrackProfile",
     "TrackGeometry",
     "TrackGenerator",
     "FeatureType",
     "create_track_geometry",
     "analyze_track_geometry",
+    # Modular interface contract.
+    "Grade",
+    "Heading",
+    "Port",
+    "Segment",
+    "Track",
+    "place",
+    "placement_transform",
+    "solids_overlap",
+    # Kit-of-parts primitives.
+    "ChannelProfile",
+    "make_curve",
+    "make_straight",
 ]
