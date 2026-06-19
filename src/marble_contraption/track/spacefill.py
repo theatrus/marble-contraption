@@ -1,0 +1,175 @@
+"""Space-filling track generators (M2.3) — Front End A's flagship.
+
+A space-filling curve packs a long, descending track into a compact footprint:
+the curve routes in plan (XY) while every segment descends at a fixed grade, so
+the marble always rolls downhill and the track snakes back and forth without the
+passes colliding (adjacent passes are one grid cell apart, wider than the track).
+
+This module implements an L-system engine and a **Hilbert** generator (90° turns,
+square rail — fits the existing heading family directly). A Gosper generator
+(60° hex turns + ±15° adapters) will live here too; see ARCHITECTURE_REDUX §9.
+
+Pipeline: expand the L-system → turtle-walk to edge headings → group into
+straight runs + 90° turns → emit ramp/helix (or flat straight/curve) primitives
+→ assemble into a Track → validate with the collision pass.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from typing import List, Tuple
+
+from .interface import Grade, Track
+from .primitives import (
+    ChannelProfile,
+    make_curve,
+    make_helix_curve,
+    make_ramp,
+    make_straight,
+)
+
+# Standard Hilbert curve L-system. A and B are recursive placeholders (they draw
+# nothing); F = forward, + = turn left 90°, - = turn right 90°.
+_HILBERT_RULES = {"A": "-BF+AFA+FB-", "B": "+AF-BFB-FA+"}
+
+
+def expand_lsystem(axiom: str, rules: dict, order: int) -> str:
+    """Expand an L-system ``order`` times."""
+    s = axiom
+    for _ in range(order):
+        s = "".join(rules.get(c, c) for c in s)
+    return s
+
+
+def edge_headings(commands: str) -> List[int]:
+    """Turtle-walk an L-system string into a list of per-edge headings.
+
+    Heading is in units of 90° (0=E, 1=N, 2=W, 3=S). Each ``F`` emits one edge at
+    the current heading; ``+``/``-`` rotate; A/B are ignored.
+    """
+    heading = 0
+    headings: List[int] = []
+    for c in commands:
+        if c == "F":
+            headings.append(heading % 4)
+        elif c == "+":
+            heading += 1
+        elif c == "-":
+            heading -= 1
+    return headings
+
+
+def runs_and_turns(headings: List[int]) -> Tuple[List[int], List[str]]:
+    """Collapse edge headings into maximal straight runs (lengths in cells) and
+    the L/R turns between them."""
+    if not headings:
+        return [], []
+    runs: List[Tuple[int, int]] = []
+    i = 0
+    while i < len(headings):
+        h = headings[i]
+        count = 0
+        while i < len(headings) and headings[i] == h:
+            count += 1
+            i += 1
+        runs.append((h, count))
+
+    turns: List[str] = []
+    for (h0, _), (h1, _) in zip(runs[:-1], runs[1:]):
+        d = (h1 - h0) % 4
+        if d == 1:
+            turns.append("L")
+        elif d == 3:
+            turns.append("R")
+        else:  # pragma: no cover - Hilbert never turns 0° or 180° at a vertex
+            raise ValueError(f"unexpected turn of {d * 90}° between runs")
+    return [c for _, c in runs], turns
+
+
+@dataclass
+class SpaceFillingConfig:
+    order: int = 2
+    radius: float = 14.0        # curve centreline radius (>= profile half-width)
+    straight: float = 20.0      # nominal straight (in plan) between two turns
+    grade: Grade = Grade.DOWN_SMALL  # use Grade.FLAT for a level layout
+    profile: ChannelProfile = field(default_factory=ChannelProfile)
+
+    @property
+    def cell(self) -> float:
+        return self.straight + 2.0 * self.radius
+
+
+def _pitch_cos(grade: Grade) -> float:
+    return math.cos(math.radians(abs(grade.pitch_deg)))
+
+
+def _straight_piece(profile, plan_length, grade, name):
+    # A ramp's plan (horizontal) run is slant·cos(pitch); pre-divide so the XY
+    # footprint matches the flat grid exactly and only Z descends.
+    if grade == Grade.FLAT:
+        return make_straight(profile, plan_length, name=name)
+    return make_ramp(profile, plan_length / _pitch_cos(grade), grade=grade, name=name)
+
+
+def _turn_piece(profile, radius, hand, grade, name):
+    if grade == Grade.FLAT:
+        return make_curve(profile, radius, turn_deg=90.0, hand=hand, name=name)
+    return make_helix_curve(profile, radius, turn_deg=90.0, hand=hand, grade=grade, name=name)
+
+
+def hilbert_segments(config: SpaceFillingConfig):
+    """Build the ordered list of Segment primitives for a Hilbert curve."""
+    if config.order < 1:
+        raise ValueError("order must be >= 1")
+    if config.straight <= 0:
+        raise ValueError("straight must be > 0 (keeps a straight between every turn)")
+    if config.radius < config.profile.total_width / 2.0:
+        raise ValueError(
+            f"radius {config.radius} too small for the channel; need "
+            f">= {config.profile.total_width / 2.0:.2f}"
+        )
+
+    headings = edge_headings(expand_lsystem("A", _HILBERT_RULES, config.order))
+    runs, turns = runs_and_turns(headings)
+
+    R, cell, p, grade = config.radius, config.cell, config.profile, config.grade
+    pieces = []
+    n_runs = len(runs)
+    for j, count in enumerate(runs):
+        before = j > 0
+        after = j < n_runs - 1
+        plan_len = count * cell - (R if before else 0.0) - (R if after else 0.0)
+        if plan_len <= 1e-6:
+            raise ValueError(
+                f"run {j} has non-positive straight ({plan_len:.2f}); increase 'straight'"
+            )
+        pieces.append(_straight_piece(p, plan_len, grade, f"s{j}"))
+        if after:
+            pieces.append(_turn_piece(p, R, turns[j], grade, f"c{j}{turns[j]}"))
+    return pieces
+
+
+def generate_hilbert(config: SpaceFillingConfig | None = None, **kwargs) -> Track:
+    """Generate a Hilbert space-filling track, assembled and ready to validate.
+
+    Returns a :class:`Track`; call ``track.collisions()`` to verify it does not
+    self-intersect and ``track.compound()`` / export to get geometry.
+    """
+    if config is None:
+        config = SpaceFillingConfig(**kwargs)
+    pieces = hilbert_segments(config)
+    return Track(pieces[0]).extend(pieces[1:])
+
+
+def track_stats(track: Track) -> dict:
+    """Footprint, descent and piece count for a generated track."""
+    xs = [ps.entry.position[0] for ps in track.placed] + [track.cursor.position[0]]
+    ys = [ps.entry.position[1] for ps in track.placed] + [track.cursor.position[1]]
+    zs = [ps.entry.position[2] for ps in track.placed] + [track.cursor.position[2]]
+    return {
+        "pieces": len(track.placed),
+        "footprint_mm": (max(xs) - min(xs), max(ys) - min(ys)),
+        "total_drop_mm": max(zs) - min(zs),
+        "descends_monotonically": all(a >= b for a, b in zip(zs, zs[1:])),
+    }

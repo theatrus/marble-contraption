@@ -355,13 +355,15 @@ bridge the two with adapter pieces** — rather than collapsing to free-angle fl
   to do: the **±15° adapter** curve, 60° hex curves + the hex heading family, and
   the seam-policy decision (perpendicular cut faces — which the graded primitives
   already produce — vs ramp-to-flat at joints; revisit the §4.4 V-notch finding).
-- **M2.3 — Space-filling generator** (`track/generators/spacefill.py`). An
-  L-system engine parametrized by (axiom, rules, turn angle): Hilbert / Moore
-  (90°, square rail) and Gosper (60°, hex rail). Expand → token string → collapse
-  runs → emit primitives; distribute a global height drop by arc length into
-  per-segment grade; controls for order, footprint (cell ≥ 2·radius), height drop,
-  marble profile; bracket the output with adapters onto the 45° rail. Emit a
-  `Track`, validate with the collision pass, export pieces + assembly.
+- **M2.3 — Space-filling generator** (`track/spacefill.py`). ✅ **Hilbert done.**
+  An L-system engine (expand → turtle edge-headings → straight runs + 90° turns →
+  emit ramp/helix or flat straight/curve) driven by `SpaceFillingConfig(order,
+  radius, straight, grade, profile)`. Every piece descends at a fixed grade; the
+  ramp slant is pre-divided by cos(pitch) so the XY footprint matches the flat grid
+  exactly and only Z descends. Assembled into a `Track` and validated with the
+  collision pass. Still to do: Moore (closed 90°) and Gosper (60° hex + ±15°
+  adapters); optional arc-length-distributed grade to hit a target height drop; and
+  exposing footprint/height controls.
 - **M2.4 — Composer.** The general kit composer; the space-filling generator is
   one front-end producing its spec.
 
@@ -377,5 +379,19 @@ adapters. Each step keeps the M1 test suite green and adds tests.
 a 90° helix curve turns and descends; both are watertight single manifolds
 (euler 2). A `ramp · helix90L · ramp` chain mates at every joint, descends
 monotonically (0 → −16.7 → −34.4 → −51.1 mm), and is collision-free. A flat
-straight is refused against a sloped exit. **44 tests pass.** Next: M2.3 — the
-space-filling generator (Hilbert first), emitting all-graded pieces.
+straight is refused against a sloped exit. **44 tests pass.**
+
+### 9.7 M2.3 results (Hilbert)
+
+`generate_hilbert` + `tests/track/test_spacefill.py` + `examples/tracks/hilbert_demo.py`:
+
+- Order 1 expands to a 3-edge ⊐ (5 pieces); an order-n Hilbert has 4ⁿ − 1 edges.
+- **Order-2, graded: 25 pieces, 144×144 mm footprint, descends 91 mm
+  monotonically, every joint mates, collision-free** — exports 25 printable
+  pieces + an assembly.
+- The flat layout has zero descent at the same footprint, confirming slope is the
+  only difference. **52 tests pass.**
+
+This is the first compact, sloped, space-filling marble track produced by the
+framework — the original goal of "tracks that slope." Next: Gosper (hex + ±15°
+adapters) and a target-height-drop control.

@@ -28,6 +28,11 @@ from .primitives import (
     make_ramp,
     make_straight,
 )
+from .spacefill import (
+    SpaceFillingConfig,
+    generate_hilbert,
+    track_stats,
+)
 
 __all__ = [
     # Legacy continuous-sweep API (Stage 4).
@@ -53,4 +58,8 @@ __all__ = [
     "make_helix_curve",
     "make_ramp",
     "make_straight",
+    # Space-filling generators.
+    "SpaceFillingConfig",
+    "generate_hilbert",
+    "track_stats",
 ]
