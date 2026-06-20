@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from .interface import Grade, Track
 from .primitives import (
@@ -90,10 +90,15 @@ def runs_and_turns(headings: List[int]) -> Tuple[List[int], List[str]]:
 @dataclass
 class SpaceFillingConfig:
     order: int = 2
-    radius: float = 14.0        # curve centreline radius (>= profile half-width)
-    straight: float = 20.0      # nominal straight (in plan) between two turns
+    radius: Optional[float] = None   # default: profile.min_curve_radius (a clean turn)
+    straight: float = 20.0           # nominal straight (in plan) between two turns
     grade: Grade = Grade.DOWN_SMALL  # use Grade.FLAT for a level layout
     profile: ChannelProfile = field(default_factory=ChannelProfile)
+
+    def __post_init__(self):
+        if self.radius is None:
+            # Tie the corner radius to the channel so the inner wall never pinches.
+            self.radius = self.profile.min_curve_radius
 
     @property
     def cell(self) -> float:
@@ -124,10 +129,10 @@ def hilbert_segments(config: SpaceFillingConfig):
         raise ValueError("order must be >= 1")
     if config.straight <= 0:
         raise ValueError("straight must be > 0 (keeps a straight between every turn)")
-    if config.radius < config.profile.total_width / 2.0:
+    if config.radius < config.profile.min_curve_radius:
         raise ValueError(
             f"radius {config.radius} too small for the channel; need "
-            f">= {config.profile.total_width / 2.0:.2f}"
+            f">= {config.profile.min_curve_radius:.2f}"
         )
 
     headings = edge_headings(expand_lsystem("A", _HILBERT_RULES, config.order))

@@ -79,6 +79,17 @@ class ChannelProfile:
         return 2.0 * self.channel_radius + 2.0 * self.wall_thickness
 
     @property
+    def min_curve_radius(self) -> float:
+        """Smallest centreline radius that keeps the inner wall from pinching.
+
+        ``total_width/2`` alone is only the self-intersection limit (inner edge at
+        radius 0 — a degenerate point). Requiring the inner edge to sit at least
+        one marble-radius from the turn centre keeps the curve clean and lets the
+        marble actually round it.
+        """
+        return self.total_width / 2.0 + self.marble_diameter / 2.0
+
+    @property
     def effective_retention(self) -> float:
         # Walls cannot rise past (radius - 0.5) or they would close over the channel.
         return min(self.retention, self.channel_radius - 0.5)
@@ -187,11 +198,11 @@ def make_curve(
             f"turn_deg must be one of {legal_turns} (a 45° multiple that maps to a "
             f"legal heading); got {turn_deg}"
         )
-    min_radius = profile.total_width / 2.0
+    min_radius = profile.min_curve_radius
     if radius < min_radius:
         raise ValueError(
-            f"radius {radius}mm is too small; must be >= {min_radius:.2f}mm "
-            f"(channel half-width) or the revolved profile self-intersects"
+            f"radius {radius}mm is too small; must be >= {min_radius:.2f}mm so the "
+            f"inner wall doesn't pinch (inner edge >= one marble radius)"
         )
 
     sketch = _u_channel_sketch(profile)
@@ -306,10 +317,11 @@ def make_helix_curve(
     legal_turns = (45.0, 90.0, 135.0, 180.0)
     if not any(abs(turn_deg - t) < 1e-6 for t in legal_turns):
         raise ValueError(f"turn_deg must be one of {legal_turns}; got {turn_deg}")
-    min_radius = profile.total_width / 2.0
+    min_radius = profile.min_curve_radius
     if radius < min_radius:
         raise ValueError(
-            f"radius {radius}mm is too small; must be >= {min_radius:.2f}mm"
+            f"radius {radius}mm is too small; must be >= {min_radius:.2f}mm so the "
+            f"inner wall doesn't pinch (inner edge >= one marble radius)"
         )
 
     phi = _grade_pitch_rad(grade)

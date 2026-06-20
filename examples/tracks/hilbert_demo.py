@@ -21,7 +21,7 @@ from marble_contraption.track.spacefill import (
 def build(order=2, grade=Grade.DOWN_SMALL):
     cfg = SpaceFillingConfig(
         order=order,
-        radius=14.0,
+        # radius defaults to profile.min_curve_radius (a clean, non-pinching turn)
         straight=20.0,
         grade=grade,
         profile=ChannelProfile(marble_diameter=16.0),

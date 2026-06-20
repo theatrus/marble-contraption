@@ -169,3 +169,28 @@ The track generation is complete and working well. Next priority is implementing
 - ALWAYS use `uv run` for all Python code execution
 - Track generation uses loft approach for continuous geometry (avoid boolean unions)
 - Profile orientation: ensure U-channel opening always faces upward (Z+)
+
+## Visual inspection of geometry
+
+To eyeball any track geometry, use the shared inspection helper instead of
+re-writing trimesh/matplotlib boilerplate each time:
+
+```python
+from marble_contraption.utils.inspect import render, stats
+
+render(track_or_segment_or_solid, "/tmp/look.png", views=("top", "iso"))
+print(stats(segment))   # watertight / euler / volume / size, per piece
+```
+
+`render`/`stats`/`as_meshes` accept a build123d solid, a Segment, a Track, an STL
+path, a trimesh mesh, or a list of any of those (lists colour each item
+distinctly so joints/overlaps are visible). Views: top, bottom, iso, front, side,
+back, or explicit `(elev, azim)` tuples. See `src/marble_contraption/utils/inspect.py`.
+
+## Current modular architecture (redux)
+
+The track system has moved to a modular kit-of-parts model; see
+`docs/ARCHITECTURE_REDUX.md`. Key modules under `src/marble_contraption/track/`:
+`interface.py` (Port/Heading/Grade/Segment/Track + collision pass), `primitives.py`
+(straight/curve + graded ramp/helix), `spacefill.py` (Hilbert generator). The
+legacy continuous-loft path lives in `generation.py`.

@@ -52,7 +52,7 @@ def test_collision_detected_when_track_loops_and_retraces():
     # large self-overlap. (A simple U-turn at min radius only *touches*, so it
     # would not collide — that minimum is exactly what prevents it.)
     p = ChannelProfile(marble_diameter=16.0)
-    r = p.total_width / 2.0
+    r = p.min_curve_radius
     track = Track(make_straight(p, 300.0, name="s0")).extend([
         make_curve(p, r, 90.0, "L", name="c1"),
         make_straight(p, 100.0, name="s1"),
