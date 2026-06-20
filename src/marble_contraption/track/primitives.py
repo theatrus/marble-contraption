@@ -189,15 +189,11 @@ def make_curve(
         raise RuntimeError("Build123d required to build geometry")
     if hand not in ("L", "R"):
         raise ValueError("hand must be 'L' or 'R'")
-    # turn_deg must map to a legal heading AND match the swept geometry: snapping a
-    # non-45° turn to a heading would make the exit port advertise a direction the
-    # solid never turned to, silently kinking the marble path at the next joint.
-    legal_turns = (45.0, 90.0, 135.0, 180.0)
-    if not any(abs(turn_deg - t) < 1e-6 for t in legal_turns):
-        raise ValueError(
-            f"turn_deg must be one of {legal_turns} (a 45° multiple that maps to a "
-            f"legal heading); got {turn_deg}"
-        )
+    # Heading is a value object now, so the exit port carries the exact turn angle
+    # (no snapping); any turn in (0, 180] is valid — 45/90 for the square rail,
+    # 60/120 for the hex (Gosper) rail.
+    if not (0.0 < turn_deg <= 180.0):
+        raise ValueError(f"turn_deg must be in (0, 180]; got {turn_deg}")
     min_radius = profile.min_curve_radius
     if radius < min_radius:
         raise ValueError(
@@ -316,9 +312,8 @@ def make_helix_curve(
         raise RuntimeError("Build123d required to build geometry")
     if hand not in ("L", "R"):
         raise ValueError("hand must be 'L' or 'R'")
-    legal_turns = (45.0, 90.0, 135.0, 180.0)
-    if not any(abs(turn_deg - t) < 1e-6 for t in legal_turns):
-        raise ValueError(f"turn_deg must be one of {legal_turns}; got {turn_deg}")
+    if not (0.0 < turn_deg <= 180.0):
+        raise ValueError(f"turn_deg must be in (0, 180]; got {turn_deg}")
     min_radius = profile.min_curve_radius
     if radius < min_radius:
         raise ValueError(

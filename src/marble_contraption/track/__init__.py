@@ -29,7 +29,9 @@ from .primitives import (
     make_straight,
 )
 from .spacefill import (
+    GosperConfig,
     SpaceFillingConfig,
+    generate_gosper,
     generate_hilbert,
     track_stats,
 )
@@ -61,5 +63,7 @@ __all__ = [
     # Space-filling generators.
     "SpaceFillingConfig",
     "generate_hilbert",
+    "GosperConfig",
+    "generate_gosper",
     "track_stats",
 ]

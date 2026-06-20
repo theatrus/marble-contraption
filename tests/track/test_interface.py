@@ -22,19 +22,23 @@ from marble_contraption.track.interface import (
 # --------------------------------------------------------------------------- #
 # Heading
 # --------------------------------------------------------------------------- #
+_COMPASS = [Heading.E, Heading.NE, Heading.N, Heading.NW,
+            Heading.W, Heading.SW, Heading.S, Heading.SE]
+
+
 def test_heading_reverse_is_opposed():
-    for h in Heading:
+    for h in _COMPASS:
         assert h.reverse.opposed(h)
         assert (h.reverse.angle_deg - h.angle_deg) % 360 == 180
 
 
 @pytest.mark.parametrize(
     "angle,expected",
-    [(0, Heading.E), (20, Heading.E), (23, Heading.NE), (44, Heading.NE),
-     (90, Heading.N), (-90, Heading.S), (-45, Heading.SE),
-     (360, Heading.E), (405, Heading.NE)],
+    [(0, Heading.E), (90, Heading.N), (-90, Heading.S), (-45, Heading.SE),
+     (360, Heading.E), (405, Heading.NE), (60, Heading(60)), (120, Heading(120))],
 )
-def test_from_angle_snaps_to_nearest_45(angle, expected):
+def test_from_angle_normalises_without_snapping(angle, expected):
+    # Headings are exact now (hex 60°/120° survive, no snap to 45°).
     assert Heading.from_angle(angle) == expected
 
 

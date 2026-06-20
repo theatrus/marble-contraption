@@ -134,10 +134,10 @@ def _straight_piece(profile, plan_length, grade, name):
     return make_ramp(profile, plan_length / _pitch_cos(grade), grade=grade, name=name)
 
 
-def _turn_piece(profile, radius, hand, grade, name):
+def _turn_piece(profile, radius, hand, grade, name, turn_deg=90.0):
     if grade == Grade.FLAT:
-        return make_curve(profile, radius, turn_deg=90.0, hand=hand, name=name)
-    return make_helix_curve(profile, radius, turn_deg=90.0, hand=hand, grade=grade, name=name)
+        return make_curve(profile, radius, turn_deg=turn_deg, hand=hand, name=name)
+    return make_helix_curve(profile, radius, turn_deg=turn_deg, hand=hand, grade=grade, name=name)
 
 
 def hilbert_segments(config: SpaceFillingConfig):
@@ -187,6 +187,134 @@ def generate_hilbert(config: SpaceFillingConfig | None = None, **kwargs) -> Trac
     if config is None:
         config = SpaceFillingConfig(**kwargs)
     pieces = hilbert_segments(config)
+    return Track(pieces[0]).extend(pieces[1:])
+
+
+# --------------------------------------------------------------------------- #
+# Gosper (flowsnake) — hexagonal space-filling curve, 60°/120° turns (hex rail)
+# --------------------------------------------------------------------------- #
+_GOSPER_RULES = {"A": "A-B--B+A++AA+B-", "B": "+A-BB--B-A++A+B"}
+
+
+def gosper_edge_headings(commands: str) -> List[int]:
+    """Turtle-walk a Gosper string into per-edge headings in units of 60° (0..5).
+
+    Both A and B draw a forward edge (unlike Hilbert, where they only recurse);
+    ``+``/``-`` turn ±60°.
+    """
+    heading = 0
+    out: List[int] = []
+    for c in commands:
+        if c in "AB":
+            out.append(heading % 6)
+        elif c == "+":
+            heading += 1
+        elif c == "-":
+            heading -= 1
+    return out
+
+
+def gosper_runs_and_turns(headings: List[int]):
+    """Collapse hex edge headings into straight runs (counts) and the
+    ``(turn_deg, hand)`` turns between them (±60° or ±120°)."""
+    if not headings:
+        return [], []
+    groups = []
+    i = 0
+    while i < len(headings):
+        h = headings[i]
+        c = 0
+        while i < len(headings) and headings[i] == h:
+            c += 1
+            i += 1
+        groups.append((h, c))
+    runs = [c for _, c in groups]
+    turns = []
+    for (h0, _), (h1, _) in zip(groups[:-1], groups[1:]):
+        d = (h1 - h0) % 6
+        if d == 1:
+            turns.append((60.0, "L"))
+        elif d == 5:
+            turns.append((60.0, "R"))
+        elif d == 2:
+            turns.append((120.0, "L"))
+        elif d == 4:
+            turns.append((120.0, "R"))
+        else:  # pragma: no cover - Gosper never turns 0° or 180° at a vertex
+            raise ValueError(f"unexpected hex turn of {d * 60}°")
+    return runs, turns
+
+
+@dataclass
+class GosperConfig:
+    order: int = 2
+    radius: Optional[float] = None       # default: profile.min_curve_radius
+    step: Optional[float] = None         # turtle edge length; default scales with radius
+    grade: Grade = Grade.DOWN_SMALL
+    height_drop: Optional[float] = None  # if set, overrides grade to hit this drop (mm)
+    profile: ChannelProfile = field(default_factory=ChannelProfile)
+
+    def __post_init__(self):
+        if self.radius is None:
+            self.radius = self.profile.min_curve_radius
+        if self.step is None:
+            # Big enough that the tightest run (count 1 between two 120° turns,
+            # fillet 2·R·tan60° ≈ 3.46R) keeps a positive straight.
+            self.step = 4.0 * self.radius
+
+
+def gosper_segments(config: GosperConfig):
+    """Build the ordered Segment primitives for a Gosper (flowsnake) curve."""
+    if config.order < 1:
+        raise ValueError("order must be >= 1")
+    if config.radius < config.profile.min_curve_radius:
+        raise ValueError(
+            f"radius {config.radius} too small; need >= {config.profile.min_curve_radius:.2f}"
+        )
+
+    headings = gosper_edge_headings(expand_lsystem("A", _GOSPER_RULES, config.order))
+    runs, turns = gosper_runs_and_turns(headings)
+    R, step, p = config.radius, config.step, config.profile
+    n = len(runs)
+
+    def fillet(turn_deg):
+        # Distance from a corner vertex to the arc's tangent point: R·tan(δ/2).
+        # (At 90° this is R — the same value the Hilbert generator subtracts.)
+        return R * math.tan(math.radians(turn_deg) / 2.0)
+
+    plans = []
+    for j, count in enumerate(runs):
+        d_before = fillet(turns[j - 1][0]) if j > 0 else 0.0
+        d_after = fillet(turns[j][0]) if j < n - 1 else 0.0
+        plan = count * step - d_before - d_after
+        if plan <= 1e-6:
+            raise ValueError(
+                f"run {j} has non-positive straight ({plan:.2f}); increase 'step'"
+            )
+        plans.append(plan)
+
+    if config.height_drop is not None:
+        curve_plan = sum(R * math.radians(td) for td, _ in turns)
+        L_plan = sum(plans) + curve_plan
+        grade = Grade(-math.degrees(math.atan2(config.height_drop, L_plan)))
+    else:
+        grade = config.grade
+
+    pieces = []
+    for j, plan in enumerate(plans):
+        pieces.append(_straight_piece(p, plan, grade, f"s{j}"))
+        if j < n - 1:
+            td, hand = turns[j]
+            pieces.append(_turn_piece(p, R, hand, grade, f"c{j}{hand}", turn_deg=td))
+    return pieces
+
+
+def generate_gosper(config: Optional[GosperConfig] = None, **kwargs) -> Track:
+    """Generate a Gosper (flowsnake) space-filling track, assembled and ready to
+    validate with ``track.collisions()``."""
+    if config is None:
+        config = GosperConfig(**kwargs)
+    pieces = gosper_segments(config)
     return Track(pieces[0]).extend(pieces[1:])
 
 

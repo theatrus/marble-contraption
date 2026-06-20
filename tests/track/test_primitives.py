@@ -51,10 +51,21 @@ def test_total_width_matches_min_curve_radius():
 # make_curve validation
 # --------------------------------------------------------------------------- #
 @requires_cad
-def test_make_curve_rejects_non_45_turn():
+@pytest.mark.parametrize("turn", [0.0, -45.0, 200.0])
+def test_make_curve_rejects_out_of_range_turn(turn):
     p = ChannelProfile(marble_diameter=16.0)
     with pytest.raises(ValueError, match="turn_deg"):
-        primitives.make_curve(p, radius=80.0, turn_deg=30.0)
+        primitives.make_curve(p, radius=80.0, turn_deg=turn)
+
+
+@requires_cad
+@pytest.mark.parametrize("turn", [60.0, 120.0])
+def test_make_curve_allows_hex_turns(turn):
+    # 60°/120° (Gosper) now build with an exact exit heading.
+    p = ChannelProfile(marble_diameter=16.0)
+    seg = primitives.make_curve(p, radius=80.0, turn_deg=turn, hand="L")
+    assert seg.exit.heading == Heading(turn)
+    assert seg.solid.volume > 0
 
 
 @requires_cad

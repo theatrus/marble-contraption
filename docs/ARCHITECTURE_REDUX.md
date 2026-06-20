@@ -315,8 +315,13 @@ A **Gosper (flowsnake)** curve turns 60° (hexagonal); **Hilbert / Moore / Peano
 turn 90° (square). Our `Heading` is the 45° family (8 dirs), so 90° fits but 60°
 does not.
 
-**Resolution (decided): keep discrete, validated headings; add a hex family and
-bridge the two with adapter pieces** — rather than collapsing to free-angle floats.
+**Update (implemented): `Heading` is now a value object carrying any angle** (like
+`Grade`), so hex 60°/120° turns are native and exact — no snapping, no separate
+enum. A standalone Gosper track lives entirely on the hex rail and needs no
+adapters. The **±15° adapter** is still the plan for *mixing* a hex (Gosper) block
+with a square (45°) section in one track (not yet implemented).
+
+Original resolution (still the model for mixed-rail tracks):
 
 - `Heading` becomes an angle drawn from a named family: **square** {0,45,…,315}
   and **hex** {0,60,…,300}.
@@ -364,8 +369,12 @@ bridge the two with adapter pieces** — rather than collapsing to free-angle fl
   collision pass. **Height-drop programmable** (✅): `Grade` is now a value object
   carrying any pitch, so `SpaceFillingConfig(height_drop=…)` solves
   `pitch = atan(drop / plan_length)` to hit a target descent exactly (every piece
-  drops `plan_length·tan(pitch)`). Still to do: Moore (closed 90°) and Gosper
-  (60° hex + ±15° adapters).
+  drops `plan_length·tan(pitch)`). **Gosper done** (✅): `generate_gosper` runs the
+  hex L-system (60°/120° turns) on the hex rail, reusing the same piece factories;
+  the fillet length generalises to `R·tan(δ/2)` (which is `R` at 90°, matching
+  Hilbert). Still to do: Moore (closed 90°) and the ±15° hex↔square adapters (only
+  needed to splice a Gosper block into a 45° section; a standalone Gosper needs
+  none — see §9.2).
 - **M2.4 — Composer.** The general kit composer; the space-filling generator is
   one front-end producing its spec.
 
@@ -395,5 +404,16 @@ straight is refused against a sloped exit. **44 tests pass.**
   only difference. **52 tests pass.**
 
 This is the first compact, sloped, space-filling marble track produced by the
-framework — the original goal of "tracks that slope." Next: Gosper (hex + ±15°
-adapters) and a target-height-drop control.
+framework — the original goal of "tracks that slope."
+
+### 9.8 M2.3 results (Gosper / flowsnake)
+
+`generate_gosper` + `tests/track/test_gosper.py` + `examples/tracks/gosper_demo.py`:
+
+- Order 1 is the 7-segment flowsnake base (`[0,5,3,4,0,0,1]` hex headings, 11
+  pieces, mixed 60°/120° L/R turns); an order-n Gosper has 7ⁿ edges.
+- **Order-2, graded: 83 pieces, collision-free, every joint mates, monotone
+  descent**; height-drop solves exactly (target 100 → 100.0 mm). The plan view is
+  a recognisable hexagonal flowsnake.
+- Enabled by promoting `Heading` to a value object (any angle, exact), which also
+  let `make_curve`/`make_helix_curve` drop the 45°-multiple restriction.

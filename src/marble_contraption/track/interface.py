@@ -29,44 +29,58 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from enum import Enum
 from typing import List, Tuple
 
 
 # --------------------------------------------------------------------------- #
-# Heading: 8 compass directions at 45° increments (CCW from +X in the XY plane)
+# Heading: travel/face direction in the XY plane as an angle (CCW from +X)
 # --------------------------------------------------------------------------- #
-class Heading(Enum):
-    E = 0
-    NE = 45
-    N = 90
-    NW = 135
-    W = 180
-    SW = 225
-    S = 270
-    SE = 315
+@dataclass(frozen=True)
+class Heading:
+    """Direction in the XY plane, in degrees (CCW from +X), normalised to [0, 360).
 
-    @property
-    def angle_deg(self) -> float:
-        return float(self.value)
+    A value object: any angle is representable, so square (45°) and hex (60°)
+    generators share one type and mate by exact angle. ``E/NE/N/.../SE`` are named
+    conveniences at the 45° compass points.
+    """
+
+    angle_deg: float = 0.0
+
+    def __post_init__(self):
+        object.__setattr__(self, "angle_deg", self.angle_deg % 360.0)
 
     @property
     def vector(self) -> Tuple[float, float, float]:
-        a = math.radians(self.value)
+        a = math.radians(self.angle_deg)
         return (math.cos(a), math.sin(a), 0.0)
 
     @property
     def reverse(self) -> "Heading":
-        return Heading((self.value + 180) % 360)
+        return Heading(self.angle_deg + 180.0)
 
-    def opposed(self, other: "Heading") -> bool:
-        return (self.value - other.value) % 360 == 180
+    def opposed(self, other: "Heading", tol: float = 1e-6) -> bool:
+        return abs(((self.angle_deg - other.angle_deg) % 360.0) - 180.0) < tol
+
+    @property
+    def name(self) -> str:
+        compass = {0: "E", 45: "NE", 90: "N", 135: "NW",
+                   180: "W", 225: "SW", 270: "S", 315: "SE"}
+        return compass.get(round(self.angle_deg) % 360, f"{self.angle_deg:g}deg")
 
     @classmethod
     def from_angle(cls, angle_deg: float) -> "Heading":
-        """Snap an angle (degrees) to the nearest legal 45° heading."""
-        snapped = int(round(angle_deg / 45.0)) * 45 % 360
-        return cls(snapped)
+        return cls(angle_deg)
+
+
+# Named conveniences (the 45° compass points).
+Heading.E = Heading(0)
+Heading.NE = Heading(45)
+Heading.N = Heading(90)
+Heading.NW = Heading(135)
+Heading.W = Heading(180)
+Heading.SW = Heading(225)
+Heading.S = Heading(270)
+Heading.SE = Heading(315)
 
 
 # --------------------------------------------------------------------------- #
