@@ -361,9 +361,11 @@ bridge the two with adapter pieces** — rather than collapsing to free-angle fl
   radius, straight, grade, profile)`. Every piece descends at a fixed grade; the
   ramp slant is pre-divided by cos(pitch) so the XY footprint matches the flat grid
   exactly and only Z descends. Assembled into a `Track` and validated with the
-  collision pass. Still to do: Moore (closed 90°) and Gosper (60° hex + ±15°
-  adapters); optional arc-length-distributed grade to hit a target height drop; and
-  exposing footprint/height controls.
+  collision pass. **Height-drop programmable** (✅): `Grade` is now a value object
+  carrying any pitch, so `SpaceFillingConfig(height_drop=…)` solves
+  `pitch = atan(drop / plan_length)` to hit a target descent exactly (every piece
+  drops `plan_length·tan(pitch)`). Still to do: Moore (closed 90°) and Gosper
+  (60° hex + ±15° adapters).
 - **M2.4 — Composer.** The general kit composer; the space-filling generator is
   one front-end producing its spec.
 

@@ -76,6 +76,17 @@ def test_flat_layout_has_no_descent():
     assert track_stats(track)["total_drop_mm"] == pytest.approx(0.0, abs=1e-6)
 
 
+@requires_cad
+@pytest.mark.parametrize("target", [60.0, 150.0])
+def test_height_drop_is_hit_exactly(target):
+    # height_drop overrides the grade to descend exactly `target` mm.
+    track = generate_hilbert(SpaceFillingConfig(order=2, height_drop=target))
+    st = track_stats(track)
+    assert st["descends_monotonically"]
+    assert st["total_drop_mm"] == pytest.approx(target, rel=1e-3)
+    assert track.collisions() == []
+
+
 def test_generator_rejects_bad_config():
     # Both are validated up front, before any geometry is built (so no CAD needed).
     with pytest.raises(ValueError):

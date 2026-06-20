@@ -274,8 +274,10 @@ def make_ramp(
     solid = rot * flat
     exit_world = (rot * Pos(length, 0, 0)).position  # exit tracks the rotated solid exactly
 
-    entry = Port((0.0, 0.0, 0.0), Heading.W, Grade.UP_SMALL)
-    exit_ = Port((exit_world.X, exit_world.Y, exit_world.Z), Heading.E, Grade.DOWN_SMALL)
+    # Stamp ports with the *actual* pitch so mating stays truthful at any grade.
+    up, down = Grade(abs(grade.pitch_deg)), Grade(-abs(grade.pitch_deg))
+    entry = Port((0.0, 0.0, 0.0), Heading.W, up)
+    exit_ = Port((exit_world.X, exit_world.Y, exit_world.Z), Heading.E, down)
     return Segment(
         name=name,
         solid=solid,
@@ -344,8 +346,9 @@ def make_helix_curve(
     solid = loft(sections)
 
     name = name or f"helix{int(turn_deg)}{hand}"
-    entry = Port((0.0, 0.0, 0.0), Heading.W, Grade.UP_SMALL)
-    exit_ = Port(point(n), Heading.from_angle(sign * turn_deg), Grade.DOWN_SMALL)
+    up, down = Grade(abs(grade.pitch_deg)), Grade(-abs(grade.pitch_deg))
+    entry = Port((0.0, 0.0, 0.0), Heading.W, up)
+    exit_ = Port(point(n), Heading.from_angle(sign * turn_deg), down)
     return Segment(
         name=name,
         solid=solid,

@@ -70,21 +70,36 @@ class Heading(Enum):
 
 
 # --------------------------------------------------------------------------- #
-# Grade: enumerated channel pitch at a port face (degrees, along the heading)
+# Grade: channel pitch at a port face (degrees, along the port heading)
 # --------------------------------------------------------------------------- #
-class Grade(Enum):
-    FLAT = 0.0
-    DOWN_SMALL = -8.0  # descending along the direction of travel
-    UP_SMALL = 8.0     # ascending along the direction of travel
+@dataclass(frozen=True)
+class Grade:
+    """Channel pitch at a port, in degrees measured along the port heading
+    (positive = up, negative = down).
 
-    @property
-    def pitch_deg(self) -> float:
-        return float(self.value)
+    A value object: *any* pitch is representable, so a generator can pick an
+    exact grade to hit a target height drop. ``FLAT`` / ``DOWN_SMALL`` /
+    ``UP_SMALL`` are named conveniences.
+    """
+
+    pitch_deg: float = 0.0
 
     @property
     def reverse(self) -> "Grade":
         """The grade as measured along the opposite heading (mating face)."""
-        return Grade(-self.value)
+        return Grade(-self.pitch_deg)
+
+    @property
+    def name(self) -> str:
+        if abs(self.pitch_deg) < 1e-9:
+            return "FLAT"
+        return f"{'UP' if self.pitch_deg > 0 else 'DOWN'}{abs(self.pitch_deg):g}"
+
+
+# Named conveniences (set as class attributes, after the dataclass is defined).
+Grade.FLAT = Grade(0.0)
+Grade.DOWN_SMALL = Grade(-8.0)  # descending along the direction of travel
+Grade.UP_SMALL = Grade(8.0)     # ascending along the direction of travel
 
 
 # --------------------------------------------------------------------------- #

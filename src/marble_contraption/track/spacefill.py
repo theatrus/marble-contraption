@@ -92,7 +92,8 @@ class SpaceFillingConfig:
     order: int = 2
     radius: Optional[float] = None   # default: profile.min_curve_radius (a clean turn)
     straight: float = 20.0           # nominal straight (in plan) between two turns
-    grade: Grade = Grade.DOWN_SMALL  # use Grade.FLAT for a level layout
+    grade: Grade = Grade.DOWN_SMALL  # fixed pitch; use Grade.FLAT for a level layout
+    height_drop: Optional[float] = None  # if set, overrides grade to hit this exact drop (mm)
     profile: ChannelProfile = field(default_factory=ChannelProfile)
 
     def __post_init__(self):
@@ -103,6 +104,22 @@ class SpaceFillingConfig:
     @property
     def cell(self) -> float:
         return self.straight + 2.0 * self.radius
+
+
+def _plan_length(runs, turns, cell, radius) -> float:
+    """Total in-plan path length (straight runs + curve arcs).
+
+    Every piece descends by ``its plan length × tan(pitch)``, so the total drop is
+    ``plan_length × tan(pitch)`` — which lets us solve for the pitch that hits a
+    target height drop exactly.
+    """
+    n = len(runs)
+    straight = sum(
+        count * cell - (radius if j > 0 else 0.0) - (radius if j < n - 1 else 0.0)
+        for j, count in enumerate(runs)
+    )
+    curve = len(turns) * radius * (math.pi / 2.0)  # each turn is a 90° arc
+    return straight + curve
 
 
 def _pitch_cos(grade: Grade) -> float:
@@ -138,7 +155,13 @@ def hilbert_segments(config: SpaceFillingConfig):
     headings = edge_headings(expand_lsystem("A", _HILBERT_RULES, config.order))
     runs, turns = runs_and_turns(headings)
 
-    R, cell, p, grade = config.radius, config.cell, config.profile, config.grade
+    R, cell, p = config.radius, config.cell, config.profile
+    if config.height_drop is not None:
+        # total drop = plan_length × tan(pitch) ⇒ solve for the exact pitch.
+        pitch = math.degrees(math.atan2(config.height_drop, _plan_length(runs, turns, cell, R)))
+        grade = Grade(-pitch)
+    else:
+        grade = config.grade
     pieces = []
     n_runs = len(runs)
     for j, count in enumerate(runs):

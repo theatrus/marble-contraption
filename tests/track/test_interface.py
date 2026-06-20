@@ -74,8 +74,10 @@ def test_grade_mate_sign_rule():
 
 
 def test_grade_reverse():
-    assert Grade.DOWN_SMALL.reverse is Grade.UP_SMALL
-    assert Grade.FLAT.reverse is Grade.FLAT
+    assert Grade.DOWN_SMALL.reverse == Grade.UP_SMALL
+    assert Grade.FLAT.reverse == Grade.FLAT
+    # Grade is a value object: any pitch is representable and reverses cleanly.
+    assert Grade(-12.5).reverse == Grade(12.5)
 
 
 # --------------------------------------------------------------------------- #
