@@ -18,11 +18,13 @@ from marble_contraption.track.spacefill import (
 )
 
 
-def build(order=2, grade=Grade.DOWN_SMALL):
+def build(order=2, grade=Grade.DOWN_SMALL, straight=0.0):
     cfg = SpaceFillingConfig(
         order=order,
-        # radius defaults to profile.min_curve_radius (a clean, non-pinching turn)
-        straight=20.0,
+        # radius defaults to profile.min_curve_radius (a clean, non-pinching turn);
+        # straight=0 packs to the corner-radius limit (cell = 2R), the tightest clean
+        # planar footprint — curves chain directly with no wasted gap.
+        straight=straight,
         grade=grade,
         profile=ChannelProfile(marble_diameter=16.0),
     )
@@ -51,7 +53,9 @@ def export(track, output_dir="examples/tracks/outputs"):
         export_stl(ps.solid, str(out / f"hilbert_{ps.segment.name}.stl"))
     export_step(track.compound(), str(out / "hilbert_assembly.step"))
     export_stl(track.compound(), str(out / "hilbert_assembly.stl"))
-    print(f"  exported:  {len(track.placed)} pieces + assembly to {out}")
+    from marble_contraption.utils.inspect import render
+    render(track, str(out / "hilbert_preview.png"), views=("top", "iso"), title="Hilbert")
+    print(f"  exported:  {len(track.placed)} pieces + assembly + preview to {out}")
 
 
 if __name__ == "__main__":

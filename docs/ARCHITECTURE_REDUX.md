@@ -489,3 +489,12 @@ Consolidated list of agreed-but-unbuilt work (newest at top):
 9. **Supports (M5)** — original Stages 5–8, per segment.
 10. **Legacy API cleanup** — deprecate / move `generation.py`'s loft path; resolve
     the `TrackProfile` vs `ChannelProfile` near-collision (§8).
+11. **Optional support structures** (revives the original Stages 5–8). Generate
+    supports for the printed track: support the track at **grid points** and anchor
+    to the **edges of the bounding box**. Supports may be **organic trees** (space
+    colonization) as long as they don't intercept the track's channel space (route
+    around the swept solids / keep a clearance from every pass). Optional per build;
+    needs the per-segment geometry + a keep-out volume from the assembled track.
+12. **Long variable sweeps & twists** — extend varied stacking beyond identical
+    rotated Moore loops: per-layer *random* loops (variable-length sweeps) with a
+    variable twist between layers, solved for clearance. (Prototype in progress.)

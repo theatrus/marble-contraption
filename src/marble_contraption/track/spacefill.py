@@ -288,6 +288,59 @@ def generate_stacked_varied(
     return Track(graded[0]).extend(graded[1:])
 
 
+def _stacked_random_pieces(walk_cfg, n_layers, grade, vary_turn, seed0):
+    """Per-layer *random* loops (variable-length sweeps) chained with a twist
+    between layers, all at one ``grade``."""
+    p, R = walk_cfg.profile, walk_cfg.radius
+    pieces = []
+    for layer in range(n_layers):
+        cfg = replace(walk_cfg, seed=seed0 + layer, grade=grade, height_drop=None)
+        loop = random_walk_segments(cfg)
+        if layer > 0:
+            pieces.append(_turn_piece(p, R, "L", grade, f"twist{layer}", turn_deg=vary_turn))
+        pieces.extend(loop)
+    return pieces
+
+
+def generate_stacked_random(
+    walk_cfg: "RandomWalkConfig",
+    n_layers: int,
+    clearance: float = 8.0,
+    vary_turn: float = 90.0,
+    seed0: int = 0,
+) -> Track:
+    """Long, organic descending track: stack a *different* random loop per layer
+    (variable-length sweeps), twisting ``vary_turn`` between layers, with the
+    descent solved so every crossing clears by ``clearance``.
+
+    Each layer is a seeded self-avoiding walk (so it never overlaps *itself*); the
+    solver raises the uniform pitch until the tightest cross-layer crossing clears.
+    """
+    if n_layers < 1:
+        raise ValueError("n_layers must be >= 1")
+    p = walk_cfg.profile
+    width = p.total_width
+    min_path_gap = 3.0 * walk_cfg.cell
+
+    flat = _stacked_random_pieces(walk_cfg, n_layers, Grade.FLAT, vary_turn, seed0)
+    sep = Track(flat[0]).extend(flat[1:]).crossing_separation(width, min_path_gap)
+
+    needed = p.loaded_height + clearance
+    if sep == math.inf:
+        pitch = abs(Grade.DOWN_SMALL.pitch_deg)
+    else:
+        ratio = needed / sep
+        if ratio >= 1.0:
+            raise ValueError(
+                f"tightest crossing ({sep:.0f}mm apart) cannot clear {needed:.0f}mm; "
+                f"use fewer layers, a bigger grid (longer sweeps), or less clearance"
+            )
+        pitch = math.degrees(math.asin(ratio))
+
+    graded = _stacked_random_pieces(walk_cfg, n_layers, Grade(-pitch), vary_turn, seed0)
+    return Track(graded[0]).extend(graded[1:])
+
+
 def generate_stacked(
     base_config: SpaceFillingConfig,
     n_layers: int,
