@@ -489,12 +489,15 @@ Consolidated list of agreed-but-unbuilt work (newest at top):
 9. **Supports (M5)** — original Stages 5–8, per segment.
 10. **Legacy API cleanup** — deprecate / move `generation.py`'s loft path; resolve
     the `TrackProfile` vs `ChannelProfile` near-collision (§8).
-11. **Optional support structures** (revives the original Stages 5–8). Generate
-    supports for the printed track: support the track at **grid points** and anchor
-    to the **edges of the bounding box**. Supports may be **organic trees** (space
-    colonization) as long as they don't intercept the track's channel space (route
-    around the swept solids / keep a clearance from every pass). Optional per build;
-    needs the per-segment geometry + a keep-out volume from the assembled track.
-12. **Long variable sweeps & twists** — extend varied stacking beyond identical
-    rotated Moore loops: per-layer *random* loops (variable-length sweeps) with a
-    variable twist between layers, solved for clearance. (Prototype in progress.)
+11. **Optional support structures** (revives the original Stages 5–8). 🟡 **First
+    version done** — `track.supports.generate_supports`: tapered **posts** from a
+    base plate (an edge of the bounding box) up to grid points under the track;
+    posts whose shaft would run through the track are dropped (keep-out). Clean for
+    single-layer tracks (Hilbert/random). **Still to do:** organic **tree** supports
+    (space colonization) that branch from the bbox edges and route *around* the
+    channel space — needed for stacked tracks, where a vertical post would hit a
+    lower pass (so most posts get dropped). Optional per build.
+12. ~~**Long variable sweeps & twists.**~~ ✅ **Done** — two styles:
+    `generate_stacked_random` (sprawling organic descent — per-layer random loops +
+    twist) and `generate_stacked_dense` (compact: one tabu random walk that
+    re-crosses its own footprint, descent solved for clearance). Both collision-free.
