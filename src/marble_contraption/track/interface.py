@@ -350,6 +350,36 @@ class Track:
                     best = min(best, abs(zi - zj))
         return best
 
+    def crossing_separation(self, width: float, min_path_gap: float) -> float:
+        """Smallest along-path distance between two passes that overlap in XY (come
+        within ``width``) yet are more than ``min_path_gap`` apart on the path.
+
+        This is the tightest "different-pass" crossing; with a uniform descent its
+        vertical gap is ``separation × sin(pitch)``, so it sets the pitch needed to
+        clear every crossing. Returns ``inf`` if the track never crosses itself.
+        Run on a flat layout (XY is grade-independent) to solve the descent.
+        """
+        pts = []
+        s = 0.0
+        prev = None
+        for placed in self.placed:
+            for cp in (placed.centerline or [placed.entry.position]):
+                if prev is not None:
+                    s += math.dist(prev, cp)
+                pts.append((cp[0], cp[1], s))
+                prev = cp
+
+        best = math.inf
+        for i in range(len(pts)):
+            xi, yi, si = pts[i]
+            for j in range(i + 1, len(pts)):
+                xj, yj, sj = pts[j]
+                if sj - si < min_path_gap:
+                    continue
+                if math.hypot(xi - xj, yi - yj) < width:
+                    best = min(best, sj - si)
+        return best
+
     def collisions(self, min_overlap_volume: float = 1.0) -> List[Tuple[int, int, float]]:
         """3D collision pass: pairs of placed segments whose solids interfere.
 

@@ -93,11 +93,13 @@ class ChannelProfile:
         """Smallest centreline radius that keeps the inner wall from pinching.
 
         ``total_width/2`` alone is only the self-intersection limit (inner edge at
-        radius 0 — a degenerate point). Requiring the inner edge to sit at least
-        one marble-radius from the turn centre keeps the curve clean and lets the
-        marble actually round it.
+        radius 0 — a degenerate point). The marble follows the channel centreline
+        however tightly it pivots, so the real constraint is just a substantial
+        inner wall: we require the inner edge to sit at least one wall-thickness
+        from the turn centre. (Tighter pivots are possible but thin the inner wall;
+        truly tiny ones would need an asymmetric profile.)
         """
-        return self.total_width / 2.0 + self.marble_diameter / 2.0
+        return self.total_width / 2.0 + self.wall_thickness
 
     @property
     def effective_retention(self) -> float:
