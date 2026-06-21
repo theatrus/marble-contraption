@@ -42,7 +42,9 @@ def export(track, output_dir="examples/tracks/outputs"):
     out.mkdir(parents=True, exist_ok=True)
     for ps in track.placed:
         export_stl(ps.solid, str(out / f"gosper_{ps.segment.name}.stl"))
-    export_step(track.compound(), str(out / "gosper_assembly.step"))
+    assembly = track.compound()
+    export_step(assembly, str(out / "gosper_assembly.step"))
+    export_stl(assembly, str(out / "gosper_assembly.stl"))
     render(track, str(out / "gosper_preview.png"), views=("top", "iso"), title="Gosper")
     print(f"  exported:  {len(track.placed)} pieces + assembly + preview to {out}")
 

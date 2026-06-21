@@ -16,3 +16,4 @@ wheels/
 *.stl
 *.step
 profile_outputs/
+examples/tracks/outputs/*.png
