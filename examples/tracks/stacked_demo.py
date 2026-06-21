@@ -20,7 +20,7 @@ from marble_contraption.track.spacefill import (
 from marble_contraption.utils.inspect import render
 
 
-def build(order=1, n_layers=4, clearance=4.0, straight=0.0):
+def build(order=1, n_layers=4, clearance=8.0, straight=0.0):
     # straight=0 packs the layer to the corner-radius limit (cell = 2R) — the
     # tightest clean planar footprint; curves chain directly with no wasted gap.
     p = ChannelProfile(marble_diameter=16.0)

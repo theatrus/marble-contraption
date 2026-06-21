@@ -445,3 +445,36 @@ Still to do: the **mirrored-boustrophedon** stacking option (flip alternate laye
 so open Hilbert/Gosper layers stack without the closed-loop connector) — to test
 against the Moore approach; and a precise clearance-margin verifier (currently the
 gap is exact by construction and checked for non-interpenetration).
+
+## 10. Backlog / open TODOs
+
+Consolidated list of agreed-but-unbuilt work (newest at top):
+
+1. **Random descending track generator (option).** The "serpentine" demo is now
+   just a fixed S-curve. Add a generator that descends along a *randomised* path
+   while honouring the fixed-end + grid constraints (45°/90° headings, defined
+   grades, clean corner radius) — i.e. a seeded random walk on the heading lattice
+   that always reaches a target end, validated by the collision pass. Offered as an
+   option alongside the structured (Hilbert/Gosper/Moore) generators.
+2. **Pack the Gosper (flowsnake) tighter.** Its plan view leaves noticeable empty
+   space between passes (the 120° hex turns have a large fillet `R·tan60° ≈ 1.73R`,
+   and `step` defaults to `4R`). Investigate: the minimum legal `step` (where the
+   tightest run hits zero), a hex-aware cell, or a smaller corner radius reserved
+   for hex turns — without re-introducing the inner-wall pinch.
+3. **Per-layer variation in stacking.** Every stacked layer is currently an
+   identical Moore loop. Add rotated/mirrored alternate layers for variety (ties
+   into the mirrored-boustrophedon option in §9.9); keep them aligned to one
+   footprint and collision-free.
+4. **Mirrored-boustrophedon stacking** (open Hilbert/Gosper layers) — test vs the
+   Moore closed-loop approach (§9.9).
+5. **Precise clearance-margin verifier** — report the true min vertical gap between
+   stacked passes, not just non-interpenetration (§9.9).
+6. **Fill-a-target-footprint helper** — pick the densest order + scale to fill a
+   given footprint (started, then deferred for the stacking/clearance work).
+7. **±15° hex↔square adapters** — only needed to splice a Gosper block into a 45°
+   section (§9.2); standalone Gosper needs none.
+8. **Registration features (M3)** — keyed/pin mating faces so printed pieces lock
+   together; resolve the `Port` roll/key-polarity question.
+9. **Supports (M5)** — original Stages 5–8, per segment.
+10. **Legacy API cleanup** — deprecate / move `generation.py`'s loft path; resolve
+    the `TrackProfile` vs `ChannelProfile` near-collision (§8).
