@@ -79,6 +79,16 @@ class ChannelProfile:
         return 2.0 * self.channel_radius + 2.0 * self.wall_thickness
 
     @property
+    def loaded_height(self) -> float:
+        """Height from the floor to the top of a seated marble.
+
+        The marble sits in the groove (centre at ``center_z``) and its top reaches
+        ``center_z + marble_radius`` — which is *above* the channel walls
+        (``total_height``). Vertical stacking must clear this, not just the walls.
+        """
+        return self.center_z + self.marble_diameter / 2.0
+
+    @property
     def min_curve_radius(self) -> float:
         """Smallest centreline radius that keeps the inner wall from pinching.
 

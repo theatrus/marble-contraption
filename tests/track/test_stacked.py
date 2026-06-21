@@ -43,8 +43,8 @@ def test_stacked_layers_align_vertically_and_clear():
     assert st["descends_monotonically"]
     assert all(a.mates_with(b) for a, b in track.joints())
     assert track.collisions() == []
-    # At least one full layer spacing of descent (track_height + clearance).
-    assert st["total_drop_mm"] > p.total_height + clearance
+    # At least one full layer spacing of descent (loaded_height + clearance).
+    assert st["total_drop_mm"] > p.loaded_height + clearance
 
     # Footprint stays ~one loop (stacked vertically, not spread out in XY).
     one = moore_segments(SpaceFillingConfig(order=1, grade=Grade.FLAT, profile=p))

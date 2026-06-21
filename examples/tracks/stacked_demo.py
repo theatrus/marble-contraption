@@ -20,9 +20,11 @@ from marble_contraption.track.spacefill import (
 from marble_contraption.utils.inspect import render
 
 
-def build(order=1, n_layers=4, clearance=4.0):
+def build(order=1, n_layers=4, clearance=4.0, straight=0.0):
+    # straight=0 packs the layer to the corner-radius limit (cell = 2R) — the
+    # tightest clean planar footprint; curves chain directly with no wasted gap.
     p = ChannelProfile(marble_diameter=16.0)
-    track = generate_stacked(SpaceFillingConfig(order=order, profile=p),
+    track = generate_stacked(SpaceFillingConfig(order=order, straight=straight, profile=p),
                              n_layers=n_layers, clearance=clearance)
     st = track_stats(track)
     fw, fh = st["footprint_mm"]
@@ -30,7 +32,7 @@ def build(order=1, n_layers=4, clearance=4.0):
     print(f"  pieces:    {st['pieces']}")
     print(f"  footprint: {fw:.0f} x {fh:.0f} mm  (one layer — they stack)")
     print(f"  descent:   {st['total_drop_mm']:.1f} mm (monotone={st['descends_monotonically']})")
-    print(f"  layer gap: {p.total_height:.1f}mm track + {clearance:.1f}mm clearance")
+    print(f"  layer gap: {p.loaded_height:.1f}mm (seated marble) + {clearance:.1f}mm headroom")
     hits = track.collisions()
     print(f"  collisions:{' none ✅' if not hits else f' {len(hits)} ⚠️'}")
     assert not hits and all(a.mates_with(b) for a, b in track.joints())

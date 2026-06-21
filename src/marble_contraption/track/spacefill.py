@@ -153,8 +153,8 @@ def _square_segments(axiom: str, rules: dict, config: "SpaceFillingConfig"):
     """
     if config.order < 1:
         raise ValueError("order must be >= 1")
-    if config.straight <= 0:
-        raise ValueError("straight must be > 0 (keeps a straight between every turn)")
+    if config.straight < 0:
+        raise ValueError("straight must be >= 0")
     if config.radius < config.profile.min_curve_radius:
         raise ValueError(
             f"radius {config.radius} too small for the channel; need "
@@ -177,11 +177,12 @@ def _square_segments(axiom: str, rules: dict, config: "SpaceFillingConfig"):
         before = j > 0
         after = j < n_runs - 1
         plan_len = count * cell - (R if before else 0.0) - (R if after else 0.0)
-        if plan_len <= 1e-6:
+        if plan_len < -1e-6:
             raise ValueError(
-                f"run {j} has non-positive straight ({plan_len:.2f}); increase 'straight'"
+                f"run {j} straight is negative ({plan_len:.2f}); increase 'straight' or 'radius'"
             )
-        pieces.append(_straight_piece(p, plan_len, grade, f"s{j}"))
+        if plan_len > 1e-6:  # straight=0 packs to the 2R limit: curves chain directly
+            pieces.append(_straight_piece(p, plan_len, grade, f"s{j}"))
         if after:
             pieces.append(_turn_piece(p, R, turns[j], grade, f"c{j}{turns[j]}"))
     return pieces
@@ -220,22 +221,23 @@ def generate_moore(config: SpaceFillingConfig | None = None, **kwargs) -> Track:
 def generate_stacked(
     base_config: SpaceFillingConfig,
     n_layers: int,
-    clearance: float = 4.0,
+    clearance: float = 8.0,
     segments_fn=moore_segments,
 ) -> Track:
     """Stack a closed-loop (Moore) layer ``n_layers`` times into a volume-filling
     track with a gentle continuous descent.
 
-    Each loop descends exactly ``layer_spacing = track_height + clearance`` so the
-    layer below sits one clear gap under the one above (passes overlay in XY and
-    clear vertically by ``clearance``). A short straight connector returns the path
+    Each loop descends exactly ``layer_spacing = loaded_height + clearance`` so the
+    layer below sits one clear gap under the one above. ``clearance`` is the real
+    headroom between a *seated marble* in the lower layer and the floor above (the
+    marble protrudes above the channel walls). A short straight connector returns
     to the start XY — one layer down — between loops. The marble keeps rolling at a
     single gentle pitch throughout. Validate with ``track.collisions()``.
     """
     if n_layers < 1:
         raise ValueError("n_layers must be >= 1")
     p = base_config.profile
-    layer_spacing = p.total_height + clearance
+    layer_spacing = p.loaded_height + clearance  # clear the protruding marble, not just walls
     cfg = replace(base_config, height_drop=layer_spacing)  # solve per-loop pitch
     loop = segments_fn(cfg)
     grade = loop[0].exit.grade  # the DOWN grade at the solved per-loop pitch
@@ -348,11 +350,11 @@ def gosper_segments(config: GosperConfig):
         d_before = fillet(turns[j - 1][0]) if j > 0 else 0.0
         d_after = fillet(turns[j][0]) if j < n - 1 else 0.0
         plan = count * step - d_before - d_after
-        if plan <= 1e-6:
+        if plan < -1e-6:
             raise ValueError(
-                f"run {j} has non-positive straight ({plan:.2f}); increase 'step'"
+                f"run {j} straight is negative ({plan:.2f}); increase 'step' or 'radius'"
             )
-        plans.append(plan)
+        plans.append(max(plan, 0.0))
 
     if config.height_drop is not None:
         curve_plan = sum(R * math.radians(td) for td, _ in turns)
@@ -363,7 +365,8 @@ def gosper_segments(config: GosperConfig):
 
     pieces = []
     for j, plan in enumerate(plans):
-        pieces.append(_straight_piece(p, plan, grade, f"s{j}"))
+        if plan > 1e-6:  # step at the limit packs tight: curves chain directly
+            pieces.append(_straight_piece(p, plan, grade, f"s{j}"))
         if j < n - 1:
             td, hand = turns[j]
             pieces.append(_turn_piece(p, R, hand, grade, f"c{j}{hand}", turn_deg=td))

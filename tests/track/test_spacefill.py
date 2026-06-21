@@ -92,4 +92,4 @@ def test_generator_rejects_bad_config():
     with pytest.raises(ValueError):
         generate_hilbert(SpaceFillingConfig(order=0))
     with pytest.raises(ValueError):
-        generate_hilbert(SpaceFillingConfig(order=1, straight=0.0))
+        generate_hilbert(SpaceFillingConfig(order=1, straight=-5.0))  # straight=0 is OK now
