@@ -54,6 +54,6 @@ def export(track, output_dir="examples/tracks/outputs"):
 
 if __name__ == "__main__":
     print("=== Vertically stacked space-filling demo ===\n")
-    track = build(order=1, n_layers=4, clearance=4.0)
+    track = build(order=1, n_layers=4)  # default 8mm headroom above the seated marble
     print("\nExporting...")
     export(track)
