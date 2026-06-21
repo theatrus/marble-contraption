@@ -168,21 +168,31 @@ def generate_tree_supports(
     if not attractors:
         return None
 
-    # roots distributed around the bounding-box perimeter at the base
-    bw, bd = (maxx - minx) + 4 * branch_radius, (maxy - miny) + 4 * branch_radius
-    perim = [(minx, miny), (maxx, miny), (maxx, maxy), (minx, maxy)]
-    roots = []
-    for k in range(max(1, n_roots)):
-        t = (k / max(1, n_roots)) * 4.0
-        i = int(t) % 4
-        f = t - int(t)
-        a, b = perim[i], perim[(i + 1) % 4]
-        roots.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, base_z))
+    # A *rail* of points just outside the footprint (corners + edge midpoints) — the
+    # clear perimeter the tree can climb. Roots sit at the rail bases; "ladder"
+    # attractors march up each rail line so the tree grows UP the clear edges first
+    # (it can't thread up the filled interior), then the track attractors pull
+    # branches inward at each level.
+    max_z = max(zs)
+    m = profile.total_width * 0.6
+    midx, midy = (minx + maxx) / 2.0, (miny + maxy) / 2.0
+    rail = [(minx - m, miny - m), (maxx + m, miny - m), (maxx + m, maxy + m), (minx - m, maxy + m),
+            (midx, miny - m), (midx, maxy + m), (minx - m, midy), (maxx + m, midy)]
+    roots = [(rx, ry, base_z) for rx, ry in rail]
+    ladder = []
+    z = base_z + step
+    while z <= max_z + step:
+        for rx, ry in rail:
+            ladder.append((rx, ry, z))
+        z += step
+
+    bw = (maxx - minx) + 2.0 * m + 4 * branch_radius
+    bd = (maxy - miny) + 2.0 * m + 4 * branch_radius
 
     nodes = list(roots)
     parent = [None] * len(roots)
 
-    attr = list(attractors)
+    attr = list(attractors) + ladder
     for _ in range(max_iter):
         if not attr:
             break

@@ -496,10 +496,17 @@ Consolidated list of agreed-but-unbuilt work (newest at top):
     on the bbox perimeter grow branches toward attachment-point attractors; growth
     that enters the channel volume is rejected, so branches route *around* the track
     and reach in from below — works on stacked tracks). `examples/tracks/all_supports.py`
-    writes a `<name>_supported.png/.stl` for every track style. **Known limit:** the
-    tree covers the lower/accessible passes well but doesn't yet fully support the top
-    of a tall stack — a tuning follow-up (stronger upward routing around the outside,
-    attractors per pass, branch-to-branch merging).
+    writes a `<name>_supported.png/.stl` for every track style.
+    - **Perimeter ladder (tall-stack reach)** ✅ — a stacked track *fills its column*
+      and the inter-pass gaps are smaller than the channel keep-out, so a tree from the
+      base can't thread up the middle and used to stall low. Fix: a *rail* of points just
+      outside the footprint (corners + edge midpoints) with **ladder attractors marching
+      up each rail line**, plus roots at the rail bases — so the tree climbs the *clear*
+      perimeter first, then the track attractors pull branches inward at each level. A
+      4-layer stack (117 mm tall) now gets supported to within a couple mm of the top.
+    **Remaining:** deep *interior* attractors at high levels are still hard (no clear
+    vertical corridor through a dense stack) — only their outer passes + the perimeter
+    trunks are reached; fine for stability, not 100% coverage.
 12. ~~**Long variable sweeps & twists.**~~ ✅ **Done** — two styles:
     `generate_stacked_random` (sprawling organic descent — per-layer random loops +
     twist) and `generate_stacked_dense` (compact: one tabu random walk that

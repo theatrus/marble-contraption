@@ -4,7 +4,7 @@ import pytest
 
 from marble_contraption.track import primitives
 from marble_contraption.track import ChannelProfile, Grade, Track, make_curve, make_straight
-from marble_contraption.track.spacefill import SpaceFillingConfig, generate_hilbert
+from marble_contraption.track.spacefill import SpaceFillingConfig, generate_hilbert, generate_stacked
 from marble_contraption.track.supports import (
     generate_supports,
     generate_tree_supports,
@@ -43,3 +43,18 @@ def test_tree_supports_grow_from_base_to_track():
     assert tree.volume > 0
     # rooted below the track's lowest point (on the base plate)
     assert tree.bounding_box().min.Z < min(pt[2] for pt in _track_points(track))
+
+
+@requires_cad
+def test_tree_supports_climb_a_tall_stack():
+    # the perimeter ladder lets the tree climb a multi-layer stack (where a tree
+    # growing only from the base stalled near the bottom).
+    p = ChannelProfile(marble_diameter=16.0)
+    track = generate_stacked(SpaceFillingConfig(order=1, straight=0.0, profile=p),
+                             n_layers=3, clearance=8.0)
+    tree = generate_tree_supports(track, p, seed=1)
+    assert tree is not None
+    zs = [pt[2] for pt in _track_points(track)]
+    bot, top = min(zs), max(zs)
+    # reaches at least 70% of the way up the stack
+    assert tree.bounding_box().max.Z >= bot + 0.7 * (top - bot)
