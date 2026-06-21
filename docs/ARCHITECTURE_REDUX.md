@@ -417,3 +417,31 @@ framework — the original goal of "tracks that slope."
   a recognisable hexagonal flowsnake.
 - Enabled by promoting `Heading` to a value object (any angle, exact), which also
   let `make_curve`/`make_helix_curve` drop the 45°-multiple restriction.
+
+### 9.9 Vertical stacking (volume-filling) — `generate_stacked`
+
+**Finding:** a *planar* space-filling track can't pack tighter by overlapping,
+because a turn's horizontal span is fixed at `2R` regardless of descent — and with
+non-pinching curves (`R ≥ min_curve_radius ≈ 19.5 mm` ≫ track width 23 mm),
+adjacent passes are always ≥ 2R apart and never overlap. The footprint is
+**radius-limited, not collision-limited.** (Verified: min non-adjacent pass gap
+stays positive.)
+
+**To use the Z axis, stack the curve into layers.** `generate_stacked` repeats a
+**Moore** (closed-loop) layer N times. Each loop descends exactly
+`layer_spacing = track_height + clearance`, so loop k+1 lands directly below loop k
+(a short straight connector returns the path to the start XY between loops). Passes
+overlay freely in XY and clear vertically by exactly `clearance`; the existing 3D
+collision pass verifies it. The marble rolls at one gentle pitch throughout
+(momentum), and the footprint stays at **one layer** while track length ×= N — i.e.
+it fills a *volume*, the densest a gravity track can be.
+
+The clearance solves trivially: `pitch = atan(layer_spacing / loop_plan_length)`.
+Verified: 3 stacked Moore order-1 loops align with **zero XY drift** (all loop-
+starts at the same point), descend monotonically, and are collision-free with the
+requested clearance.
+
+Still to do: the **mirrored-boustrophedon** stacking option (flip alternate layers
+so open Hilbert/Gosper layers stack without the closed-loop connector) — to test
+against the Moore approach; and a precise clearance-margin verifier (currently the
+gap is exact by construction and checked for non-interpenetration).

@@ -1,0 +1,58 @@
+"""Tests for Moore (closed-loop) curves and vertical layer stacking."""
+
+import math
+
+import pytest
+
+from marble_contraption.track import primitives
+from marble_contraption.track import ChannelProfile, Grade, Track
+from marble_contraption.track.spacefill import (
+    SpaceFillingConfig,
+    generate_stacked,
+    moore_segments,
+    track_stats,
+)
+
+requires_cad = pytest.mark.skipif(
+    not primitives.BUILD123D_AVAILABLE, reason="build123d not installed"
+)
+
+
+@requires_cad
+def test_moore_is_a_closed_loop():
+    # Moore's start and end are adjacent (~one cell apart) — the property that lets
+    # repeated loops stack directly on top of each other.
+    p = ChannelProfile(marble_diameter=16.0)
+    cfg = SpaceFillingConfig(order=1, grade=Grade.FLAT, profile=p)
+    loop = moore_segments(cfg)
+    track = Track(loop[0]).extend(loop[1:])
+    start = track.placed[0].entry.position
+    end = track.cursor.position
+    assert math.dist(start[:2], end[:2]) == pytest.approx(cfg.cell, rel=1e-3)
+
+
+@requires_cad
+def test_stacked_layers_align_vertically_and_clear():
+    # Stacked Moore loops should share one footprint (no XY drift), descend
+    # monotonically, and not collide — passes overlay in XY, cleared by the descent.
+    p = ChannelProfile(marble_diameter=16.0)
+    clearance = 4.0
+    track = generate_stacked(SpaceFillingConfig(order=1, profile=p),
+                             n_layers=2, clearance=clearance)
+    st = track_stats(track)
+    assert st["descends_monotonically"]
+    assert all(a.mates_with(b) for a, b in track.joints())
+    assert track.collisions() == []
+    # At least one full layer spacing of descent (track_height + clearance).
+    assert st["total_drop_mm"] > p.total_height + clearance
+
+    # Footprint stays ~one loop (stacked vertically, not spread out in XY).
+    one = moore_segments(SpaceFillingConfig(order=1, grade=Grade.FLAT, profile=p))
+    single = Track(one[0]).extend(one[1:])
+    assert st["footprint_mm"][0] == pytest.approx(track_stats(single)["footprint_mm"][0], rel=0.15)
+
+
+def test_generate_stacked_rejects_bad_layer_count():
+    p = ChannelProfile(marble_diameter=16.0)
+    with pytest.raises(ValueError):
+        generate_stacked(SpaceFillingConfig(order=1, profile=p), n_layers=0)

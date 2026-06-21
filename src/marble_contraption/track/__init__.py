@@ -33,6 +33,8 @@ from .spacefill import (
     SpaceFillingConfig,
     generate_gosper,
     generate_hilbert,
+    generate_moore,
+    generate_stacked,
     track_stats,
 )
 
@@ -63,6 +65,8 @@ __all__ = [
     # Space-filling generators.
     "SpaceFillingConfig",
     "generate_hilbert",
+    "generate_moore",
+    "generate_stacked",
     "GosperConfig",
     "generate_gosper",
     "track_stats",

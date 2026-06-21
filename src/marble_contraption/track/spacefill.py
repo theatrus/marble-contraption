@@ -17,7 +17,7 @@ straight runs + 90° turns → emit ramp/helix (or flat straight/curve) primitiv
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import List, Optional, Tuple
 
 from .interface import Grade, Track
@@ -140,8 +140,17 @@ def _turn_piece(profile, radius, hand, grade, name, turn_deg=90.0):
     return make_helix_curve(profile, radius, turn_deg=turn_deg, hand=hand, grade=grade, name=name)
 
 
-def hilbert_segments(config: SpaceFillingConfig):
-    """Build the ordered list of Segment primitives for a Hilbert curve."""
+# Moore curve: a *closed-loop* Hilbert variant (start and end adjacent) — ideal for
+# stacking, since each repeated loop lands directly below the previous one.
+_MOORE_AXIOM = "LFL+F+LFL"
+_MOORE_RULES = {"L": "-RF+LFL+FR-", "R": "+LF-RFR-FL+"}
+
+
+def _square_segments(axiom: str, rules: dict, config: "SpaceFillingConfig"):
+    """Build Segment primitives for a square-rail (90°-turn) L-system curve.
+
+    Shared by Hilbert and Moore; they differ only in axiom/rules.
+    """
     if config.order < 1:
         raise ValueError("order must be >= 1")
     if config.straight <= 0:
@@ -152,7 +161,7 @@ def hilbert_segments(config: SpaceFillingConfig):
             f">= {config.profile.min_curve_radius:.2f}"
         )
 
-    headings = edge_headings(expand_lsystem("A", _HILBERT_RULES, config.order))
+    headings = edge_headings(expand_lsystem(axiom, rules, config.order))
     runs, turns = runs_and_turns(headings)
 
     R, cell, p = config.radius, config.cell, config.profile
@@ -178,6 +187,16 @@ def hilbert_segments(config: SpaceFillingConfig):
     return pieces
 
 
+def hilbert_segments(config: SpaceFillingConfig):
+    """Build the ordered Segment primitives for a Hilbert curve."""
+    return _square_segments("A", _HILBERT_RULES, config)
+
+
+def moore_segments(config: SpaceFillingConfig):
+    """Build the ordered Segment primitives for a Moore (closed-loop) curve."""
+    return _square_segments(_MOORE_AXIOM, _MOORE_RULES, config)
+
+
 def generate_hilbert(config: SpaceFillingConfig | None = None, **kwargs) -> Track:
     """Generate a Hilbert space-filling track, assembled and ready to validate.
 
@@ -188,6 +207,48 @@ def generate_hilbert(config: SpaceFillingConfig | None = None, **kwargs) -> Trac
         config = SpaceFillingConfig(**kwargs)
     pieces = hilbert_segments(config)
     return Track(pieces[0]).extend(pieces[1:])
+
+
+def generate_moore(config: SpaceFillingConfig | None = None, **kwargs) -> Track:
+    """Generate a single Moore (closed-loop) space-filling layer."""
+    if config is None:
+        config = SpaceFillingConfig(**kwargs)
+    pieces = moore_segments(config)
+    return Track(pieces[0]).extend(pieces[1:])
+
+
+def generate_stacked(
+    base_config: SpaceFillingConfig,
+    n_layers: int,
+    clearance: float = 4.0,
+    segments_fn=moore_segments,
+) -> Track:
+    """Stack a closed-loop (Moore) layer ``n_layers`` times into a volume-filling
+    track with a gentle continuous descent.
+
+    Each loop descends exactly ``layer_spacing = track_height + clearance`` so the
+    layer below sits one clear gap under the one above (passes overlay in XY and
+    clear vertically by ``clearance``). A short straight connector returns the path
+    to the start XY — one layer down — between loops. The marble keeps rolling at a
+    single gentle pitch throughout. Validate with ``track.collisions()``.
+    """
+    if n_layers < 1:
+        raise ValueError("n_layers must be >= 1")
+    p = base_config.profile
+    layer_spacing = p.total_height + clearance
+    cfg = replace(base_config, height_drop=layer_spacing)  # solve per-loop pitch
+    loop = segments_fn(cfg)
+    grade = loop[0].exit.grade  # the DOWN grade at the solved per-loop pitch
+
+    track = Track(loop[0]).extend(loop[1:])
+    start = track.placed[0].entry.position
+    for layer in range(1, n_layers):
+        cur = track.cursor
+        dist = math.hypot(start[0] - cur.position[0], start[1] - cur.position[1])
+        if dist > 1e-6:  # return to the start XY, one layer down, before repeating
+            track.append(_straight_piece(p, dist, grade, f"link{layer}"))
+        track.extend(loop)
+    return track
 
 
 # --------------------------------------------------------------------------- #

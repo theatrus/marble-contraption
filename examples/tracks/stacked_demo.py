@@ -1,0 +1,57 @@
+"""Vertically stacked space-filling track (volume-filling).
+
+Repeats a Moore (closed-loop) space-filling layer N times, each descending one
+`layer_spacing = track_height + clearance` so the layers overlay in XY and clear
+each other vertically by exactly `clearance`. The marble keeps rolling at one
+gentle pitch the whole way down — long track, small footprint, full use of Z.
+
+Run:  uv run python examples/tracks/stacked_demo.py
+(builds ~25 graded pieces per layer; a few layers can take a couple of minutes.)
+"""
+
+from pathlib import Path
+
+from marble_contraption.track import ChannelProfile
+from marble_contraption.track.spacefill import (
+    SpaceFillingConfig,
+    generate_stacked,
+    track_stats,
+)
+from marble_contraption.utils.inspect import render
+
+
+def build(order=1, n_layers=4, clearance=4.0):
+    p = ChannelProfile(marble_diameter=16.0)
+    track = generate_stacked(SpaceFillingConfig(order=order, profile=p),
+                             n_layers=n_layers, clearance=clearance)
+    st = track_stats(track)
+    fw, fh = st["footprint_mm"]
+    print(f"Stacked Moore order {order} x {n_layers} layers (clearance {clearance}mm):")
+    print(f"  pieces:    {st['pieces']}")
+    print(f"  footprint: {fw:.0f} x {fh:.0f} mm  (one layer — they stack)")
+    print(f"  descent:   {st['total_drop_mm']:.1f} mm (monotone={st['descends_monotonically']})")
+    print(f"  layer gap: {p.total_height:.1f}mm track + {clearance:.1f}mm clearance")
+    hits = track.collisions()
+    print(f"  collisions:{' none ✅' if not hits else f' {len(hits)} ⚠️'}")
+    assert not hits and all(a.mates_with(b) for a, b in track.joints())
+    return track
+
+
+def export(track, output_dir="examples/tracks/outputs"):
+    from build123d import export_step, export_stl
+
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    assembly = track.compound()
+    export_step(assembly, str(out / "stacked_assembly.step"))
+    export_stl(assembly, str(out / "stacked_assembly.stl"))
+    render(track, str(out / "stacked_preview.png"),
+           views=("top", "iso", "front"), title="Stacked Moore")
+    print(f"  exported:  assembly (STEP+STL) + preview to {out}")
+
+
+if __name__ == "__main__":
+    print("=== Vertically stacked space-filling demo ===\n")
+    track = build(order=1, n_layers=4, clearance=4.0)
+    print("\nExporting...")
+    export(track)
