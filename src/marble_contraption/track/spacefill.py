@@ -614,6 +614,174 @@ def generate_stacked_dense(
 
 
 # --------------------------------------------------------------------------- #
+# Fluid walk — 8-connected grid (45° headings) so the track flows diagonally
+# with 45°/90° turns instead of only rigid 90° corners.
+# --------------------------------------------------------------------------- #
+# Headings 0..7 at 45° each: E, NE, N, NW, W, SW, S, SE.
+_DIR8 = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+_SQRT2 = math.sqrt(2.0)
+
+
+def _runs_and_turns_8(headings):
+    """Collapse 45°-grid headings into straight runs ``(heading, count)`` and the
+    ``(turn_deg, hand)`` turns between them (45°, 90° or 135°)."""
+    groups = []
+    i = 0
+    while i < len(headings):
+        h = headings[i]
+        c = 0
+        while i < len(headings) and headings[i] == h:
+            c += 1
+            i += 1
+        groups.append((h, c))
+    turns = []
+    for (h0, _), (h1, _) in zip(groups[:-1], groups[1:]):
+        d = (h1 - h0) % 8
+        if 1 <= d <= 3:
+            turns.append((d * 45.0, "L"))
+        elif 5 <= d <= 7:
+            turns.append(((8 - d) * 45.0, "R"))
+        else:  # pragma: no cover - the walk never turns 0° or 180° at a vertex
+            raise ValueError(f"unexpected turn of {d * 45}°")
+    return groups, turns
+
+
+def _fluid_pieces_from_headings(headings, config, step):
+    """Emit Segment pieces for an 8-connected (45°) heading list. Diagonal runs are
+    ``√2`` longer per cell; each turn eats a fillet ``R·tan(δ/2)`` at both ends (the
+    same construction the Gosper generator uses for non-90° turns)."""
+    runs, turns = _runs_and_turns_8(headings)
+    R, p = config.radius, config.profile
+    n = len(runs)
+
+    def fillet(td):
+        return R * math.tan(math.radians(td) / 2.0)
+
+    def run_len(h, c):
+        return c * step * (_SQRT2 if h % 2 else 1.0)
+
+    plans = []
+    for j, (h, c) in enumerate(runs):
+        d_before = fillet(turns[j - 1][0]) if j > 0 else 0.0
+        d_after = fillet(turns[j][0]) if j < n - 1 else 0.0
+        plan = run_len(h, c) - d_before - d_after
+        if plan < -1e-6:
+            raise ValueError(f"run {j} straight is negative ({plan:.2f}); increase step or radius")
+        plans.append(max(plan, 0.0))
+
+    if config.height_drop is not None:
+        curve_plan = sum(R * math.radians(td) for td, _ in turns)
+        L_plan = sum(plans) + curve_plan
+        grade = Grade(-math.degrees(math.atan2(config.height_drop, L_plan)))
+    else:
+        grade = config.grade
+
+    pieces = []
+    for j, plan in enumerate(plans):
+        if plan > 1e-6:
+            pieces.append(_straight_piece(p, plan, grade, f"s{j}"))
+        if j < n - 1:
+            td, hand = turns[j]
+            pieces.append(_turn_piece(p, R, hand, grade, f"c{j}{hand}", turn_deg=td))
+    return pieces
+
+
+def _backtrack_walk8_headings(w, h, tabu_k, target, rng, start=(0, 0), max_expansions=400_000):
+    """Backtracking DFS on the 8-connected grid, restricted to gentle turns
+    (straight, ±45°, ±90° — no 135° kinks, no reversal) so the path flows. Same
+    Warnsdorff-ordered search as the square walk; returns the longest heading list."""
+    def candidates(path, heading):
+        recent = set(path[-tabu_k:])
+        cur = path[-1]
+        order = list(range(8)) if heading is None else [(heading + d) % 8 for d in (0, 1, 7, 2, 6)]
+        opts = []
+        for hh in order:
+            dx, dy = _DIR8[hh]
+            nb = (cur[0] + dx, cur[1] + dy)
+            if 0 <= nb[0] < w and 0 <= nb[1] < h and nb not in recent:
+                r2 = set((path + [nb])[-tabu_k:])
+                onward = 0
+                for d2 in _DIR8:
+                    x = (nb[0] + d2[0], nb[1] + d2[1])
+                    if 0 <= x[0] < w and 0 <= x[1] < h and x not in r2:
+                        onward += 1
+                opts.append((onward, hh, nb))
+        rng.shuffle(opts)
+        opts.sort(key=lambda o: o[0], reverse=True)
+        return [(hh, nb) for _, hh, nb in opts]
+
+    path = [start]
+    heads = []
+    best = []
+    stack = [candidates(path, None)]
+    exp = 0
+    while stack and exp < max_expansions:
+        if len(heads) > len(best):
+            best = heads[:]
+            if len(best) >= target:
+                break
+        opts = stack[-1]
+        if not opts:
+            stack.pop()
+            if heads:
+                heads.pop()
+                path.pop()
+            continue
+        hh, nb = opts.pop()
+        exp += 1
+        path.append(nb)
+        heads.append(hh)
+        stack.append(candidates(path, hh))
+    return best
+
+
+def generate_fluid(
+    walk_cfg: RandomWalkConfig,
+    n_steps: int = 70,
+    tabu: Optional[int] = None,
+    clearance: float = 6.0,
+    seed: int = 0,
+    tries: int = 4,
+) -> Track:
+    """Fluid descending track: an 8-connected backtracking walk that flows
+    diagonally with 45°/90° turns instead of only 90° corners. Like
+    :func:`generate_stacked_dense` it re-crosses its footprint and the descent is
+    solved (flat layout → tightest crossing → pitch) so every crossing clears.
+    """
+    p = walk_cfg.profile
+    w, h = walk_cfg.grid
+    step = 2.0 * walk_cfg.radius  # cell at the corner-radius limit
+    if tabu is None:
+        gap = (p.loaded_height + clearance) / (step * math.tan(math.radians(5.0)))
+        tabu = max(6, int(math.ceil(gap)))
+    headings = max((_backtrack_walk8_headings(w, h, tabu, n_steps, random.Random(seed + k))
+                    for k in range(max(1, min(tries, 4)))), key=len)
+    if len(headings) < 4:
+        raise ValueError("walk too short; use a larger grid or smaller tabu")
+
+    width = p.total_width
+    min_path_gap = 3.0 * step
+    flat_cfg = replace(walk_cfg, grade=Grade.FLAT, height_drop=None)
+    flat = _fluid_pieces_from_headings(headings, flat_cfg, step)
+    sep = Track(flat[0]).extend(flat[1:]).crossing_separation(width, min_path_gap)
+
+    needed = p.loaded_height + clearance
+    if sep == math.inf:
+        pitch = abs(Grade.DOWN_SMALL.pitch_deg)
+    else:
+        ratio = needed / sep
+        if ratio >= 1.0:
+            raise ValueError(
+                f"tightest re-crossing ({sep:.0f}mm apart) can't clear {needed:.0f}mm; "
+                f"raise tabu or lower clearance"
+            )
+        pitch = math.degrees(math.asin(ratio))
+
+    graded = _fluid_pieces_from_headings(headings, replace(walk_cfg, grade=Grade(-pitch), height_drop=None), step)
+    return Track(graded[0]).extend(graded[1:])
+
+
+# --------------------------------------------------------------------------- #
 # Gosper (flowsnake) — hexagonal space-filling curve, 60°/120° turns (hex rail)
 # --------------------------------------------------------------------------- #
 _GOSPER_RULES = {"A": "A-B--B+A++AA+B-", "B": "+A-BB--B-A++A+B"}

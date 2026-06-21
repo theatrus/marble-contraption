@@ -518,3 +518,11 @@ Consolidated list of agreed-but-unbuilt work (newest at top):
     construction* (the clearance solver), so verify them with the fast geometric
     `crossing_clearance` instead. TODO: a spatial-hash / AABB broad-phase so
     `collisions()` scales to large assemblies.
+14. **Fluid (non-blocky) tracks** ✅ first version — every square-grid generator only
+    turns 90°, so the tracks read as blocky. `generate_fluid` walks an **8-connected**
+    grid (45° headings) with the same backtracking DFS, emitting 45°/90° turns (Gosper-
+    style per-turn fillets `R·tan(δ/2)`), so the path flows diagonally. Re-crosses +
+    solves the descent like the dense walk (7×7/n=60 → 33 pieces, 4.1°, 6 mm headroom).
+    **Follow-ups:** bias the search toward 45° (fewer 90°s = even smoother); apply the
+    fluid style to the single-pass generators; forbid the diagonal X-crossing for a
+    self-avoiding *planar* fluid layout.
