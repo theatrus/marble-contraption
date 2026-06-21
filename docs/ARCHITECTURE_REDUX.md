@@ -462,22 +462,24 @@ Consolidated list of agreed-but-unbuilt work (newest at top):
    Remaining gaps are inherent to the flowsnake (the 120° fillet `R·tan60°` is
    unavoidably larger than Hilbert's `R`; reducing the radius would re-pinch).
    Further density would need a fundamentally different hex packing.
-3. **Per-layer variation in stacking** — *harder than it looks; needs a
-   per-crossing clearance solve.* Every stacked layer is currently an identical
-   Moore loop. Identical layers get uniform clearance **for free**: at any shared
-   XY the two passes are at the same loop phase, so the Z gap is exactly
-   `layer_spacing` everywhere. **Varying the layers breaks that** — a late pass of
-   one layer can sit directly above an early pass of the next at near-zero Z gap.
-   (Verified: naive 90°-rotated layers give 30 collisions.) So variation must be
-   coupled with a per-crossing clearance check/solve (item 5): for each XY-crossing
-   of differing layers, ensure `path_distance × descent_rate ≥ clearance`, and
-   raise the descent (or reject) otherwise. Approaches: (a) varied random loops
-   sharing fixed endpoints + per-crossing solve; (b) rotate/mirror about the
-   footprint centre + per-crossing solve. Do this *with* item 5.
+3. ~~**Per-layer variation in stacking.**~~ ✅ **Done** (with item 5) —
+   `generate_stacked_varied`: each layer is rotated `vary_turn` from the last, so
+   passes cross at varying path-distances. It builds the layout flat, finds the
+   tightest crossing (`crossing_separation`), solves the uniform pitch
+   `asin((loaded_height + clearance) / separation)` so even that crossing clears,
+   and rebuilds descending. Verified collision-free with the requested headroom
+   (e.g. 3 rotated layers, solved pitch 9.4°, 6.3 mm headroom, 0 collisions).
+   The earlier finding stands: varying breaks the *free* uniform clearance of
+   identical layers, so it costs a steeper descent.
 4. **Mirrored-boustrophedon stacking** (open Hilbert/Gosper layers) — test vs the
    Moore closed-loop approach (§9.9).
-5. **Precise clearance-margin verifier** — report the true min vertical gap between
-   stacked passes, not just non-interpenetration (§9.9).
+5. ~~**Precise clearance-margin verifier.**~~ ✅ **Done** —
+   `Track.crossing_clearance(width, min_path_gap)` reports the true min vertical gap
+   between passes that cross in XY but are far apart on the path (subtract
+   `loaded_height` for marble headroom); `Track.crossing_separation(...)` gives the
+   tightest crossing's path-distance for the descent solve. Backed by a per-segment
+   `centerline` carried through placement. Follow-up: a fully general verifier for
+   arbitrary (non-stacked) tracks tuning `min_path_gap` automatically.
 6. **Fill-a-target-footprint helper** — pick the densest order + scale to fill a
    given footprint (started, then deferred for the stacking/clearance work).
 7. **±15° hex↔square adapters** — only needed to splice a Gosper block into a 45°

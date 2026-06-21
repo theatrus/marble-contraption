@@ -229,6 +229,65 @@ def generate_moore(config: SpaceFillingConfig | None = None, **kwargs) -> Track:
     return Track(pieces[0]).extend(pieces[1:])
 
 
+def _varied_stacked_pieces(base_config, n_layers, grade, vary_turn, vary_hand):
+    """Stack Moore loops, rotating each successive layer by ``vary_turn`` (a turn
+    connector) so the layers differ — at a single uniform ``grade``."""
+    from dataclasses import replace
+    p, R = base_config.profile, base_config.radius
+    cfg = replace(base_config, grade=grade, height_drop=None)
+    loop = moore_segments(cfg)
+    pieces = list(loop)
+    for layer in range(1, n_layers):
+        pieces.append(_turn_piece(p, R, vary_hand, grade, f"rot{layer}", turn_deg=vary_turn))
+        pieces.extend(loop)
+    return pieces
+
+
+def generate_stacked_varied(
+    base_config: SpaceFillingConfig,
+    n_layers: int,
+    clearance: float = 8.0,
+    vary_turn: float = 90.0,
+    vary_hand: str = "L",
+) -> Track:
+    """Stack *rotated* (varied) Moore layers, solving the descent so every crossing
+    clears by ``clearance``.
+
+    Unlike :func:`generate_stacked` (identical layers, uniform free clearance),
+    here each layer is rotated ``vary_turn`` from the last, so passes cross at
+    varying path-distances. We build the layout flat to find the tightest crossing
+    (``crossing_separation``), then solve the uniform pitch
+    ``asin((loaded_height + clearance) / separation)`` so even that crossing clears,
+    and rebuild descending at that pitch. Validate with ``track.collisions()``.
+    """
+    if n_layers < 1:
+        raise ValueError("n_layers must be >= 1")
+    p = base_config.profile
+    width = p.total_width
+    min_path_gap = 3.0 * base_config.cell  # skip the continuous local track
+
+    # 1. flat layout -> tightest different-pass crossing (XY is grade-independent)
+    flat = _varied_stacked_pieces(base_config, n_layers, Grade.FLAT, vary_turn, vary_hand)
+    sep = Track(flat[0]).extend(flat[1:]).crossing_separation(width, min_path_gap)
+
+    # 2. solve the uniform pitch that clears the tightest crossing
+    needed = p.loaded_height + clearance
+    if sep == math.inf:
+        pitch = abs(Grade.DOWN_SMALL.pitch_deg)  # no crossings -> a gentle default
+    else:
+        ratio = needed / sep
+        if ratio >= 1.0:
+            raise ValueError(
+                f"tightest crossing ({sep:.0f}mm apart) cannot clear {needed:.0f}mm; "
+                f"use fewer layers, a higher order (longer loops), or less clearance"
+            )
+        pitch = math.degrees(math.asin(ratio))
+
+    # 3. rebuild descending at the solved pitch
+    graded = _varied_stacked_pieces(base_config, n_layers, Grade(-pitch), vary_turn, vary_hand)
+    return Track(graded[0]).extend(graded[1:])
+
+
 def generate_stacked(
     base_config: SpaceFillingConfig,
     n_layers: int,

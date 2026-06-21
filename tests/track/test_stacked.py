@@ -9,6 +9,7 @@ from marble_contraption.track import ChannelProfile, Grade, Track
 from marble_contraption.track.spacefill import (
     SpaceFillingConfig,
     generate_stacked,
+    generate_stacked_varied,
     moore_segments,
     track_stats,
 )
@@ -69,3 +70,17 @@ def test_crossing_clearance_measures_stack_headroom():
     gap = track.crossing_clearance(p.total_width, min_path_gap=150.0)
     assert gap > p.loaded_height  # marble clears the pass above it
     assert gap == pytest.approx(p.loaded_height + clearance, abs=5.0)
+
+
+@requires_cad
+def test_varied_stack_solves_clearance_and_is_collision_free():
+    # Rotated (varied) layers cross at varying path-distances; the solver raises the
+    # descent so the tightest crossing still clears -> collision-free with headroom.
+    p = ChannelProfile(marble_diameter=16.0)
+    clearance = 6.0
+    cfg = SpaceFillingConfig(order=1, straight=0.0, profile=p)
+    track = generate_stacked_varied(cfg, n_layers=2, clearance=clearance)
+    assert all(a.mates_with(b) for a, b in track.joints())
+    assert track.collisions() == []
+    headroom = track.crossing_clearance(p.total_width, 3 * cfg.cell) - p.loaded_height
+    assert headroom >= clearance - 1.5  # solver achieved ~ the requested clearance

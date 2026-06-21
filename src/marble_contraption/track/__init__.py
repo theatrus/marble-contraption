@@ -37,6 +37,7 @@ from .spacefill import (
     generate_moore,
     generate_random,
     generate_stacked,
+    generate_stacked_varied,
     track_stats,
 )
 
@@ -69,6 +70,7 @@ __all__ = [
     "generate_hilbert",
     "generate_moore",
     "generate_stacked",
+    "generate_stacked_varied",
     "GosperConfig",
     "generate_gosper",
     "RandomWalkConfig",
