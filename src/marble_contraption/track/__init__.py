@@ -30,10 +30,12 @@ from .primitives import (
 )
 from .spacefill import (
     GosperConfig,
+    RandomWalkConfig,
     SpaceFillingConfig,
     generate_gosper,
     generate_hilbert,
     generate_moore,
+    generate_random,
     generate_stacked,
     track_stats,
 )
@@ -69,5 +71,7 @@ __all__ = [
     "generate_stacked",
     "GosperConfig",
     "generate_gosper",
+    "RandomWalkConfig",
+    "generate_random",
     "track_stats",
 ]

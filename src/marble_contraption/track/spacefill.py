@@ -17,6 +17,7 @@ straight runs + 90° turns → emit ramp/helix (or flat straight/curve) primitiv
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass, field, replace
 from typing import List, Optional, Tuple
 
@@ -162,6 +163,16 @@ def _square_segments(axiom: str, rules: dict, config: "SpaceFillingConfig"):
         )
 
     headings = edge_headings(expand_lsystem(axiom, rules, config.order))
+    return _square_pieces_from_headings(headings, config)
+
+
+def _square_pieces_from_headings(headings: List[int], config):
+    """Turn a sequence of 90°-grid edge headings into descending Segment pieces.
+
+    Shared by the L-system curves (Hilbert/Moore) and the random-walk generator —
+    anything that produces a square-grid heading list. ``config`` needs ``radius``,
+    ``cell``, ``profile``, ``grade``, ``height_drop``.
+    """
     runs, turns = runs_and_turns(headings)
 
     R, cell, p = config.radius, config.cell, config.profile
@@ -251,6 +262,106 @@ def generate_stacked(
             track.append(_straight_piece(p, dist, grade, f"link{layer}"))
         track.extend(loop)
     return track
+
+
+# --------------------------------------------------------------------------- #
+# Random descending track — a seeded self-avoiding walk on the 90° grid
+# --------------------------------------------------------------------------- #
+_MOVES = {0: (1, 0), 1: (0, 1), 2: (-1, 0), 3: (0, -1)}  # heading -> grid step (E,N,W,S)
+_STEP_HEADING = {v: k for k, v in _MOVES.items()}
+
+
+@dataclass
+class RandomWalkConfig:
+    """A randomised descending track on the square grid, with fixed end cells.
+
+    A seeded self-avoiding walk visits distinct grid cells (so the track never
+    overlaps itself in XY → collision-free), then descends along it at a grade /
+    target ``height_drop``. ``start`` and ``end`` are fixed grid cells; the path
+    between them is random per ``seed``.
+    """
+
+    grid: Tuple[int, int] = (6, 6)
+    seed: int = 0
+    start: Optional[Tuple[int, int]] = None   # default: a corner
+    end: Optional[Tuple[int, int]] = None     # default: the opposite corner
+    tries: int = 12                            # keep the longest of this many random paths
+    radius: Optional[float] = None
+    straight: float = 0.0                      # tight by default (cell = 2R)
+    grade: Grade = Grade.DOWN_SMALL
+    height_drop: Optional[float] = None
+    profile: ChannelProfile = field(default_factory=ChannelProfile)
+
+    def __post_init__(self):
+        if self.radius is None:
+            self.radius = self.profile.min_curve_radius
+        if self.start is None:
+            self.start = (0, 0)
+        if self.end is None:
+            self.end = (self.grid[0] - 1, self.grid[1] - 1)
+
+    @property
+    def cell(self) -> float:
+        return self.straight + 2.0 * self.radius
+
+
+def _one_random_path(w, h, start, end, rng):
+    """One random self-avoiding 4-connected path from start to end (or None)."""
+    visited = {start}
+    path = [start]
+
+    def rec(cell):
+        if cell == end:
+            return True
+        nbrs = [(cell[0] + dx, cell[1] + dy) for dx, dy in _MOVES.values()]
+        nbrs = [n for n in nbrs if 0 <= n[0] < w and 0 <= n[1] < h and n not in visited]
+        rng.shuffle(nbrs)
+        for n in nbrs:
+            visited.add(n)
+            path.append(n)
+            if rec(n):
+                return True
+            visited.discard(n)
+            path.pop()
+        return False
+
+    return list(path) if rec(start) else None
+
+
+def random_walk_headings(config: RandomWalkConfig) -> List[int]:
+    """Seeded self-avoiding walk from ``start`` to ``end`` → grid edge headings.
+
+    Keeps the longest of ``tries`` random paths (longer = more winding / fuller).
+    """
+    w, h = config.grid
+    rng = random.Random(config.seed)
+    best = None
+    for _ in range(max(1, config.tries)):
+        path = _one_random_path(w, h, config.start, config.end, rng)
+        if path and (best is None or len(path) > len(best)):
+            best = path
+    if best is None or len(best) < 2:
+        raise ValueError(f"no self-avoiding path from {config.start} to {config.end} on {config.grid}")
+    return [_STEP_HEADING[(b[0] - a[0], b[1] - a[1])] for a, b in zip(best[:-1], best[1:])]
+
+
+def random_walk_segments(config: RandomWalkConfig):
+    """Build the ordered Segment primitives for a random descending track."""
+    if config.straight < 0:
+        raise ValueError("straight must be >= 0")
+    if config.radius < config.profile.min_curve_radius:
+        raise ValueError(
+            f"radius {config.radius} too small; need >= {config.profile.min_curve_radius:.2f}"
+        )
+    return _square_pieces_from_headings(random_walk_headings(config), config)
+
+
+def generate_random(config: Optional[RandomWalkConfig] = None, **kwargs) -> Track:
+    """Generate a random descending track on the grid (fixed start/end cells)."""
+    if config is None:
+        config = RandomWalkConfig(**kwargs)
+    pieces = random_walk_segments(config)
+    return Track(pieces[0]).extend(pieces[1:])
 
 
 # --------------------------------------------------------------------------- #
