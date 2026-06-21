@@ -126,6 +126,8 @@ def generate_tree_supports(
     base_clearance: float = 6.0,
     base_thickness: float = 4.0,
     jitter: float = 0.25,
+    n_rail: int = 4,
+    climb_step: Optional[float] = None,
 ):
     """Organic tree supports via space colonization.
 
@@ -176,23 +178,29 @@ def generate_tree_supports(
     max_z = max(zs)
     m = profile.total_width * 0.6
     midx, midy = (minx + maxx) / 2.0, (miny + maxy) / 2.0
-    rail = [(minx - m, miny - m), (maxx + m, miny - m), (maxx + m, maxy + m), (minx - m, maxy + m),
-            (midx, miny - m), (midx, maxy + m), (minx - m, midy), (maxx + m, midy)]
-    roots = [(rx, ry, base_z) for rx, ry in rail]
-    ladder = []
-    z = base_z + step
-    while z <= max_z + step:
-        for rx, ry in rail:
-            ladder.append((rx, ry, z))
-        z += step
+    corners = [(minx - m, miny - m), (maxx + m, miny - m), (maxx + m, maxy + m), (minx - m, maxy + m)]
+    mids = [(midx, miny - m), (midx, maxy + m), (minx - m, midy), (maxx + m, midy)]
+    rail = (corners + mids)[:max(1, n_rail)]
+    cstep = climb_step or step * 2.5
 
     bw = (maxx - minx) + 2.0 * m + 4 * branch_radius
     bd = (maxy - miny) + 2.0 * m + 4 * branch_radius
 
-    nodes = list(roots)
-    parent = [None] * len(roots)
+    # Explicit vertical trunks up each clear rail line — this *guarantees* the support
+    # reaches every height (a ladder of attractors climbs only weakly, and a fine one
+    # grows an un-printable forest). Branches then sprout from the trunk nodes toward
+    # the track attractors. Coarse ``cstep`` rungs keep the piece count printable.
+    nodes, parent = [], []
+    for (rx, ry) in rail:
+        prev = None
+        z = base_z
+        while z <= max_z + cstep:
+            nodes.append((rx, ry, z))
+            parent.append(prev)
+            prev = len(nodes) - 1
+            z += cstep
 
-    attr = list(attractors) + ladder
+    attr = list(attractors)
     for _ in range(max_iter):
         if not attr:
             break
