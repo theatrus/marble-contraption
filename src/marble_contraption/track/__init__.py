@@ -28,7 +28,7 @@ from .primitives import (
     make_ramp,
     make_straight,
 )
-from .supports import generate_supports
+from .supports import generate_supports, generate_tree_supports
 from .spacefill import (
     GosperConfig,
     RandomWalkConfig,
@@ -82,4 +82,5 @@ __all__ = [
     "generate_random",
     "track_stats",
     "generate_supports",
+    "generate_tree_supports",
 ]

@@ -83,3 +83,165 @@ def generate_supports(
     if not posts:
         return None
     return Compound([base, *posts])
+
+
+# --------------------------------------------------------------------------- #
+# Organic tree supports (space colonization) — branches from the bounding-box
+# edges that grow up to the track and route *around* the channel space.
+# --------------------------------------------------------------------------- #
+def _sub(a, b):
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def _add(a, b):
+    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+
+def _scale(a, s):
+    return (a[0] * s, a[1] * s, a[2] * s)
+
+
+def _mag(a):
+    return (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) ** 0.5
+
+
+def _norm(a):
+    m = _mag(a)
+    return (a[0] / m, a[1] / m, a[2] / m) if m > 1e-9 else (0.0, 0.0, 1.0)
+
+
+def generate_tree_supports(
+    track,
+    profile,
+    *,
+    attractor_every: int = 3,
+    n_roots: int = 8,
+    step: float = 8.0,
+    influence: float = 90.0,
+    kill: float = 14.0,
+    branch_radius: float = 4.5,
+    tip_radius: float = 1.2,
+    max_iter: int = 900,
+    seed: int = 0,
+    base_clearance: float = 6.0,
+    base_thickness: float = 4.0,
+    jitter: float = 0.25,
+):
+    """Organic tree supports via space colonization.
+
+    Roots on the bounding-box perimeter (at the base plate) grow branches toward
+    *attractors* — attachment points under the track (every ``attractor_every``-th
+    piece). Growth that would enter the channel volume is rejected, so branches
+    route **around** the track and reach in from below/the side — which is what
+    lets them support a *stacked* track where a straight post would hit a lower
+    pass. Branch radii follow the subtree size (thick trunks, thin tips). Returns a
+    build123d ``Compound`` (base plate + branches), or ``None``.
+    """
+    import random
+
+    from build123d import Box, Compound, Cone, Plane, Pos
+
+    rng = random.Random(seed)
+    cl = _track_points(track)
+    xs = [p[0] for p in cl]
+    ys = [p[1] for p in cl]
+    zs = [p[2] for p in cl]
+    minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
+    base_z = min(zs) - base_clearance
+    cx, cy = (minx + maxx) / 2.0, (miny + maxy) / 2.0
+
+    clear_xy = profile.total_width / 2.0 + branch_radius + 1.0
+    ch_h = profile.loaded_height
+
+    def in_keepout(p):
+        # inside a channel: near a pass in XY and within the channel height above it
+        px, py, pz = p
+        for (qx, qy, qz) in cl:
+            if abs(px - qx) < clear_xy and abs(py - qy) < clear_xy:
+                if (pz - qz) > 0.5 and (pz - qz) < ch_h and ((px - qx) ** 2 + (py - qy) ** 2) < clear_xy ** 2:
+                    return True
+        return False
+
+    # attractors: attachment points under the track
+    attractors = [tuple(ps.entry.position) for i, ps in enumerate(track.placed)
+                  if i % attractor_every == 0]
+    if not attractors:
+        return None
+
+    # roots distributed around the bounding-box perimeter at the base
+    bw, bd = (maxx - minx) + 4 * branch_radius, (maxy - miny) + 4 * branch_radius
+    perim = [(minx, miny), (maxx, miny), (maxx, maxy), (minx, maxy)]
+    roots = []
+    for k in range(max(1, n_roots)):
+        t = (k / max(1, n_roots)) * 4.0
+        i = int(t) % 4
+        f = t - int(t)
+        a, b = perim[i], perim[(i + 1) % 4]
+        roots.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, base_z))
+
+    nodes = list(roots)
+    parent = [None] * len(roots)
+
+    attr = list(attractors)
+    for _ in range(max_iter):
+        if not attr:
+            break
+        grow = {}
+        for a in attr:
+            best, bestd = -1, influence
+            for ni, n in enumerate(nodes):
+                d = _mag(_sub(n, a))
+                if d < bestd:
+                    bestd, best = d, ni
+            if best >= 0:
+                grow.setdefault(best, []).append(_norm(_sub(a, nodes[best])))
+        if not grow:
+            break
+        added = False
+        for ni, dirs in grow.items():
+            avg = (sum(d[0] for d in dirs), sum(d[1] for d in dirs), sum(d[2] for d in dirs))
+            avg = _norm(_add(avg, (rng.uniform(-jitter, jitter), rng.uniform(-jitter, jitter),
+                                   rng.uniform(-jitter, jitter) + 0.05)))
+            npos = _add(nodes[ni], _scale(avg, step))
+            if in_keepout(npos):
+                continue
+            nodes.append(npos)
+            parent.append(ni)
+            added = True
+        if not added:
+            break
+        attr = [a for a in attr if min(_mag(_sub(a, n)) for n in nodes) > kill]
+
+    n = len(nodes)
+    children = [[] for _ in range(n)]
+    for i, pa in enumerate(parent):
+        if pa is not None:
+            children[pa].append(i)
+    size = [1] * n
+    for i in range(n - 1, -1, -1):  # parents have a lower index than their children
+        for c in children[i]:
+            size[i] += size[c]
+    msz = max(size)
+
+    def radius(i):
+        return tip_radius + (branch_radius - tip_radius) * (size[i] / msz) ** 0.5
+
+    branches = []
+    for i, pa in enumerate(parent):
+        if pa is None:
+            continue
+        p0, p1 = nodes[pa], nodes[i]
+        d = _sub(p1, p0)
+        L = _mag(d)
+        if L < 1e-3:
+            continue
+        mid = _scale(_add(p0, p1), 0.5)
+        cone = Plane(origin=mid, z_dir=_norm(d)) * Cone(
+            bottom_radius=radius(pa), top_radius=radius(i), height=L
+        )
+        branches.append(cone)
+
+    if not branches:
+        return None
+    base = Pos(cx, cy, base_z - base_thickness / 2.0) * Box(bw, bd, base_thickness)
+    return Compound([base, *branches])
