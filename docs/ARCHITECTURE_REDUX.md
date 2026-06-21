@@ -450,17 +450,18 @@ gap is exact by construction and checked for non-interpenetration).
 
 Consolidated list of agreed-but-unbuilt work (newest at top):
 
-1. **Random descending track generator (option).** The "serpentine" demo is now
-   just a fixed S-curve. Add a generator that descends along a *randomised* path
-   while honouring the fixed-end + grid constraints (45°/90° headings, defined
-   grades, clean corner radius) — i.e. a seeded random walk on the heading lattice
-   that always reaches a target end, validated by the collision pass. Offered as an
-   option alongside the structured (Hilbert/Gosper/Moore) generators.
-2. **Pack the Gosper (flowsnake) tighter.** Its plan view leaves noticeable empty
-   space between passes (the 120° hex turns have a large fillet `R·tan60° ≈ 1.73R`,
-   and `step` defaults to `4R`). Investigate: the minimum legal `step` (where the
-   tightest run hits zero), a hex-aware cell, or a smaller corner radius reserved
-   for hex turns — without re-introducing the inner-wall pinch.
+1. ~~**Random descending track generator (option).**~~ ✅ **Done** —
+   `generate_random` / `RandomWalkConfig`: a seeded self-avoiding walk on the 90°
+   grid from a fixed start cell to a fixed end cell, descending; self-avoidance
+   guarantees collision-free. (`examples/random_demo.py`.) Possible follow-ups:
+   45° diagonal moves; allowing XY revisits cleared by descent (denser).
+2. ~~**Pack the Gosper (flowsnake) tighter.**~~ ✅ **Mostly done** — Gosper now
+   defaults `step` to the *tightest legal value* (largest per-cell fillet demand
+   over the runs, ~`2.31R` for order 2), cutting the footprint ~43% (579×540 →
+   332×312) with the pass-gap dropping from ~55 mm to ~22 mm (near Hilbert's 16).
+   Remaining gaps are inherent to the flowsnake (the 120° fillet `R·tan60°` is
+   unavoidably larger than Hilbert's `R`; reducing the radius would re-pinch).
+   Further density would need a fundamentally different hex packing.
 3. **Per-layer variation in stacking.** Every stacked layer is currently an
    identical Moore loop. Add rotated/mirrored alternate layers for variety (ties
    into the mirrored-boustrophedon option in §9.9); keep them aligned to one

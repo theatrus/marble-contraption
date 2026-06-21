@@ -431,10 +431,9 @@ class GosperConfig:
     def __post_init__(self):
         if self.radius is None:
             self.radius = self.profile.min_curve_radius
-        if self.step is None:
-            # Big enough that the tightest run (count 1 between two 120° turns,
-            # fillet 2·R·tan60° ≈ 3.46R) keeps a positive straight.
-            self.step = 4.0 * self.radius
+        # step left None => gosper_segments picks the tightest legal step (the
+        # largest per-cell fillet demand over all runs), which packs the flowsnake
+        # as densely as the hex turns allow. Set step explicitly for a looser track.
 
 
 def gosper_segments(config: GosperConfig):
@@ -448,13 +447,24 @@ def gosper_segments(config: GosperConfig):
 
     headings = gosper_edge_headings(expand_lsystem("A", _GOSPER_RULES, config.order))
     runs, turns = gosper_runs_and_turns(headings)
-    R, step, p = config.radius, config.step, config.profile
+    R, p = config.radius, config.profile
     n = len(runs)
 
     def fillet(turn_deg):
         # Distance from a corner vertex to the arc's tangent point: R·tan(δ/2).
         # (At 90° this is R — the same value the Hilbert generator subtracts.)
         return R * math.tan(math.radians(turn_deg) / 2.0)
+
+    if config.step is not None:
+        step = config.step
+    else:
+        # Tightest legal step: the largest per-cell fillet demand over all runs, so
+        # the binding run's straight is ~0 (its curves chain directly).
+        step = max(
+            ((fillet(turns[j - 1][0]) if j > 0 else 0.0)
+             + (fillet(turns[j][0]) if j < n - 1 else 0.0)) / count
+            for j, count in enumerate(runs)
+        )
 
     plans = []
     for j, count in enumerate(runs):
