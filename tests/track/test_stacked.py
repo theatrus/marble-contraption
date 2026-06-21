@@ -65,7 +65,7 @@ def test_generate_stacked_rejects_bad_layer_count():
 def test_tabu_walk_avoids_recent_and_never_reverses():
     import random
     # tabu walks dead-end unpredictably; the longest of several seeds wanders far.
-    h = max((_tabu_walk_headings(8, 8, random.Random(s), 60, tabu=7) for s in range(8)), key=len)
+    h = max((_tabu_walk_headings(8, 8, random.Random(s), 60, 7) for s in range(8)), key=len)
     assert len(h) > 10
     assert all((a - b) % 4 != 2 for a, b in zip(h, h[1:]))  # no 180° reversal
 
