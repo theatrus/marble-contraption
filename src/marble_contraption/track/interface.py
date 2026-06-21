@@ -171,6 +171,9 @@ class Segment:
     exit: Port
     kind: str = "segment"
     meta: dict = field(default_factory=dict)
+    centerline: List[Tuple[float, float, float]] = field(default_factory=list)
+    # Floor-centreline samples in the segment's local frame (entry→exit). Used for
+    # clearance analysis; transformed alongside the solid during placement.
 
 
 # --------------------------------------------------------------------------- #
@@ -199,6 +202,7 @@ def place(segment: Segment, target: Port):
     angle, translation = placement_transform(segment, target)
     placed_entry = segment.entry.transformed(angle, translation)
     placed_exit = segment.exit.transformed(angle, translation)
+    placed_centerline = [_transform_point(pt, angle, translation) for pt in segment.centerline]
 
     if segment.solid is None:
         placed_solid = None
@@ -207,7 +211,19 @@ def place(segment: Segment, target: Port):
 
         loc = Pos(*translation) * Rotation(0, 0, angle)
         placed_solid = loc * segment.solid
-    return placed_solid, placed_entry, placed_exit
+    return placed_solid, placed_entry, placed_exit, placed_centerline
+
+
+def _transform_point(pt, angle_deg, translation):
+    """Rotate a point about world Z by ``angle_deg`` then translate (matches the
+    yaw+translate that ``place`` applies to a segment)."""
+    a = math.radians(angle_deg)
+    x, y, z = pt
+    return (
+        x * math.cos(a) - y * math.sin(a) + translation[0],
+        x * math.sin(a) + y * math.cos(a) + translation[1],
+        z + translation[2],
+    )
 
 
 def solids_overlap(a, b) -> float:
@@ -246,6 +262,7 @@ class PlacedSegment:
     solid: object
     entry: Port
     exit: Port
+    centerline: List[Tuple[float, float, float]] = field(default_factory=list)
 
 
 class Track:
@@ -259,7 +276,7 @@ class Track:
 
     def __init__(self, seed: Segment):
         self.placed: List[PlacedSegment] = [
-            PlacedSegment(seed, seed.solid, seed.entry, seed.exit)
+            PlacedSegment(seed, seed.solid, seed.entry, seed.exit, list(seed.centerline))
         ]
 
     @property
@@ -277,8 +294,8 @@ class Track:
                 f"Segment {segment.name!r} entry {candidate_entry} does not mate "
                 f"cursor {target}"
             )
-        solid, entry, exit_ = place(segment, target)
-        self.placed.append(PlacedSegment(segment, solid, entry, exit_))
+        solid, entry, exit_, centerline = place(segment, target)
+        self.placed.append(PlacedSegment(segment, solid, entry, exit_, centerline))
         return self
 
     def extend(self, segments: List[Segment]) -> "Track":
@@ -300,6 +317,38 @@ class Track:
         for a, b in zip(self.placed[:-1], self.placed[1:]):
             pairs.append((a.exit, b.entry))
         return pairs
+
+    def crossing_clearance(self, width: float, min_path_gap: float) -> float:
+        """Minimum vertical centre-line gap between track passes that overlap in XY
+        but are far apart along the path (``min_path_gap`` mm) — i.e. *different*
+        passes, not the continuous local track.
+
+        Returns ``inf`` if no two such passes come within ``width`` in XY. Subtract
+        the profile's ``loaded_height`` to get the real marble headroom. Sampled at
+        one point per piece (pieces are ~cell-long), which is adequate to drive a
+        descent solve; the 3D collision pass remains the exact non-overlap check.
+        """
+        pts = []  # (x, y, z, cumulative-arc-length s)
+        s = 0.0
+        prev = None
+        for placed in self.placed:
+            samples = placed.centerline or [placed.entry.position]
+            for cp in samples:
+                if prev is not None:
+                    s += math.dist(prev, cp)
+                pts.append((cp[0], cp[1], cp[2], s))
+                prev = cp
+
+        best = math.inf
+        for i in range(len(pts)):
+            xi, yi, zi, si = pts[i]
+            for j in range(i + 1, len(pts)):
+                xj, yj, zj, sj = pts[j]
+                if sj - si < min_path_gap:
+                    continue  # same local pass — not a crossing
+                if math.hypot(xi - xj, yi - yj) < width:
+                    best = min(best, abs(zi - zj))
+        return best
 
     def collisions(self, min_overlap_volume: float = 1.0) -> List[Tuple[int, int, float]]:
         """3D collision pass: pairs of placed segments whose solids interfere.

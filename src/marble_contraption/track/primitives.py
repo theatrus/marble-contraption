@@ -179,6 +179,7 @@ def make_straight(
         exit=exit_,
         kind="straight",
         meta={"length": length},
+        centerline=[(0.0, 0.0, 0.0), (length, 0.0, 0.0)],
     )
 
 
@@ -230,6 +231,12 @@ def make_curve(
 
     entry = Port((0.0, 0.0, 0.0), Heading.W, Grade.FLAT)
     exit_ = Port(exit_pos, exit_heading, Grade.FLAT)
+    sgn = 1.0 if hand == "L" else -1.0
+    cl_n = max(6, int(turn_deg / 15.0) + 1)
+    centerline = [
+        (radius * math.sin(theta * k / cl_n), sgn * radius * (1 - math.cos(theta * k / cl_n)), 0.0)
+        for k in range(cl_n + 1)
+    ]
     return Segment(
         name=name,
         solid=solid,
@@ -237,6 +244,7 @@ def make_curve(
         exit=exit_,
         kind="curve",
         meta={"radius": radius, "turn_deg": turn_deg, "hand": hand},
+        centerline=centerline,
     )
 
 
@@ -284,6 +292,7 @@ def make_ramp(
     up, down = Grade(abs(grade.pitch_deg)), Grade(-abs(grade.pitch_deg))
     entry = Port((0.0, 0.0, 0.0), Heading.W, up)
     exit_ = Port((exit_world.X, exit_world.Y, exit_world.Z), Heading.E, down)
+    ramp_centerline = [(0.0, 0.0, 0.0), (exit_world.X, exit_world.Y, exit_world.Z)]
     return Segment(
         name=name,
         solid=solid,
@@ -291,6 +300,7 @@ def make_ramp(
         exit=exit_,
         kind="ramp",
         meta={"length": length, "drop": -exit_world.Z, "grade_deg": math.degrees(phi)},
+        centerline=ramp_centerline,
     )
 
 
@@ -349,6 +359,7 @@ def make_helix_curve(
 
     sections = [_section_on_frame(profile, point(k), tangent(k)) for k in range(n + 1)]
     solid = loft(sections)
+    helix_centerline = [point(k) for k in range(n + 1)]
 
     name = name or f"helix{int(turn_deg)}{hand}"
     up, down = Grade(abs(grade.pitch_deg)), Grade(-abs(grade.pitch_deg))
@@ -362,4 +373,5 @@ def make_helix_curve(
         kind="helix_curve",
         meta={"radius": radius, "turn_deg": turn_deg, "hand": hand,
               "drop": dz * turn_rad, "grade_deg": math.degrees(phi)},
+        centerline=helix_centerline,
     )

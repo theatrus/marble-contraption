@@ -56,3 +56,16 @@ def test_generate_stacked_rejects_bad_layer_count():
     p = ChannelProfile(marble_diameter=16.0)
     with pytest.raises(ValueError):
         generate_stacked(SpaceFillingConfig(order=1, profile=p), n_layers=0)
+
+
+@requires_cad
+def test_crossing_clearance_measures_stack_headroom():
+    # The vertical gap between vertically-stacked passes (a full loop apart on the
+    # path) should equal the layer spacing => positive marble headroom.
+    p = ChannelProfile(marble_diameter=16.0)
+    clearance = 6.0
+    track = generate_stacked(SpaceFillingConfig(order=1, profile=p),
+                             n_layers=2, clearance=clearance)
+    gap = track.crossing_clearance(p.total_width, min_path_gap=150.0)
+    assert gap > p.loaded_height  # marble clears the pass above it
+    assert gap == pytest.approx(p.loaded_height + clearance, abs=5.0)
