@@ -506,8 +506,13 @@ Consolidated list of agreed-but-unbuilt work (newest at top):
     re-crosses its own footprint, descent solved for clearance). Both collision-free.
     Tuning notes: **`tabu` sets the pitch** (re-crossing spacing); **`n_steps` sets the
     fill** (≈3× grid cells → a full ~3-layer stack; the old default 80 only reached
-    ~1.5 layers); **`grid` sets the footprint**. High `tabu` starves the walk (it
-    dead-ends), so the gentle-descent end is capped — going gentler needs a bigger grid.
+    ~1.5 layers); **`grid` sets the footprint**. The walk is now a **backtracking DFS
+    with Warnsdorff ordering** (`_backtrack_walk_headings`) instead of a greedy
+    random walk — it reaches the target length without dead-ending, which unlocks the
+    gentle-descent end: high `tabu` no longer starves the walk, so the default aims for
+    a ~5° descent (8×8 / n=200 → ~90 pieces, **4.9° pitch**, 6.2 mm headroom, ~3 layers,
+    still 203×203). Backtracking lives in the *search* only — the emitted path is a
+    single continuous track.
 13. **`Track.collisions()` is O(n²) booleans** → OOMs/hangs past ~90 pieces. Fine for
     small tracks, but the long generators (dense/varied/random) are collision-free *by
     construction* (the clearance solver), so verify them with the fast geometric

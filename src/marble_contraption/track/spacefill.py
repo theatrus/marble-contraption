@@ -503,6 +503,64 @@ def _tabu_walk_headings(w, h, rng, n_steps, tabu_k, start=(0, 0), heading0=0):
     return headings
 
 
+_MOVES4 = {0: (1, 0), 1: (0, 1), 2: (-1, 0), 3: (0, -1)}
+
+
+def _backtrack_walk_headings(w, h, tabu_k, target, rng, start=(0, 0), max_expansions=400_000):
+    """Find a long grid walk that never revisits a cell within ``tabu_k`` steps,
+    via depth-first search with **backtracking** and **Warnsdorff** ordering (step
+    toward the most-constrained cell first). The backtracking happens only in the
+    *search* — the returned heading sequence is a single continuous path (the track
+    never retraces). Far more reliable than the greedy walk, which dead-ends and
+    leaves the footprint half-filled; this lets ``tabu_k`` go high (gentle descent)
+    without starving the walk. Returns the longest heading sequence found.
+    """
+    def candidates(path, heading):
+        recent = set(path[-tabu_k:])
+        cur = path[-1]
+        order = (heading, (heading + 1) % 4, (heading - 1) % 4) if heading is not None else (0, 1, 2, 3)
+        opts = []
+        for hh in order:
+            dx, dy = _MOVES4[hh]
+            nb = (cur[0] + dx, cur[1] + dy)
+            if 0 <= nb[0] < w and 0 <= nb[1] < h and nb not in recent:
+                # Warnsdorff score: how many onward moves remain from nb
+                r2 = set((path + [nb])[-tabu_k:])
+                onward = 0
+                for d in _MOVES4.values():
+                    x = (nb[0] + d[0], nb[1] + d[1])
+                    if 0 <= x[0] < w and 0 <= x[1] < h and x not in r2:
+                        onward += 1
+                opts.append((onward, hh, nb))
+        rng.shuffle(opts)
+        opts.sort(key=lambda o: o[0], reverse=True)  # popped from the end -> fewest-onward first
+        return [(hh, nb) for _, hh, nb in opts]
+
+    path = [start]
+    heads = []
+    best = []
+    stack = [candidates(path, None)]
+    exp = 0
+    while stack and exp < max_expansions:
+        if len(heads) > len(best):
+            best = heads[:]
+            if len(best) >= target:
+                break
+        opts = stack[-1]
+        if not opts:
+            stack.pop()
+            if heads:
+                heads.pop()
+                path.pop()
+            continue
+        hh, nb = opts.pop()
+        exp += 1
+        path.append(nb)
+        heads.append(hh)
+        stack.append(candidates(path, hh))
+    return best
+
+
 def generate_stacked_dense(
     walk_cfg: RandomWalkConfig,
     n_steps: int = 80,
@@ -522,13 +580,15 @@ def generate_stacked_dense(
     p = walk_cfg.profile
     w, h = walk_cfg.grid
     if tabu is None:
-        # spread re-crossings far enough that a gentle ~8° descent clears them
-        gap = (p.loaded_height + clearance) / (walk_cfg.cell * math.tan(math.radians(8.0)))
+        # Backtracking fills reliably even at high tabu, so we can aim for a gentle
+        # ~5° descent (the geometric crossing is tighter than this cell estimate, so
+        # the solved pitch lands a little steeper). Bump tabu for a gentler descent.
+        gap = (p.loaded_height + clearance) / (walk_cfg.cell * math.tan(math.radians(5.0)))
         tabu = max(6, int(math.ceil(gap)))
-    # the tabu walk dead-ends unpredictably on small grids; keep the longest of
-    # `tries` seeds so we get a walk that actually wanders and re-crosses.
-    headings = max((_tabu_walk_headings(w, h, random.Random(seed + k), n_steps, tabu)
-                    for k in range(max(1, tries))), key=len)
+    # Backtracking DFS reaches the target length without dead-ending; a few random
+    # restarts pick the longest/best-filling path.
+    headings = max((_backtrack_walk_headings(w, h, tabu, n_steps, random.Random(seed + k))
+                    for k in range(max(1, min(tries, 4)))), key=len)
     if len(headings) < 4:
         raise ValueError("walk too short; use a larger grid or smaller tabu")
 

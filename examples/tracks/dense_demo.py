@@ -20,9 +20,9 @@ from marble_contraption.track.spacefill import (
 from marble_contraption.utils.inspect import render
 
 
-def build(grid=(8, 8), n_steps=140, clearance=6.0, seed=0):
-    # n_steps ~ 3 * grid cells fills the footprint to a full ~3-layer stack
-    # (n_steps=80 only reaches ~1.5 layers, leaving the footprint half-empty).
+def build(grid=(8, 8), n_steps=200, clearance=6.0, seed=0):
+    # The backtracking walk fills reliably at high tabu, giving a gentle ~5° descent;
+    # n_steps ~ 3 * grid cells then stacks that to a full ~3-layer footprint.
     p = ChannelProfile(marble_diameter=16.0)
     wc = RandomWalkConfig(grid=grid, profile=p)
     track = generate_stacked_dense(wc, n_steps=n_steps, clearance=clearance, seed=seed)
