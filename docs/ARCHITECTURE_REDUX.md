@@ -531,5 +531,11 @@ Consolidated list of agreed-but-unbuilt work (newest at top):
       (8-connected self-avoiding walk via `_one_fluid_path`, which **forbids the diagonal
       X-crossing** so the single pass stays planar; step widened to `1.45·width` so
       diagonal passes clear orthogonal ones). `fluid=False` restores the 90° grid.
-    **Remaining:** the L-system curves (Hilbert/Moore) are still pure-90° — would need
-    corner-rounding (replace each 90° with two 45°), which needs straight > 0 to fit.
+    - **L-system corner-rounding** — `SpaceFillingConfig.chamfer` rounds each 90° corner
+      into two 45° turns + a `chamfer`-long diagonal (`_chamfered_pieces_from_headings`),
+      so Hilbert/Moore flow too. Each corner now projects `R + 0.707·chamfer` onto its
+      leg, so both adjacent straights shrink by `0.707·chamfer` — keeping every run on
+      its original grid line (no drift → still collision-free). Needs `straight ≥ √2·chamfer`
+      (so it trades against the tightest packing). hilbert_demo defaults to it.
+    Every generator can now flow; the only pure-90° layouts left are the *tightest-packed*
+    ones (straight=0 leaves no room for the chamfer).

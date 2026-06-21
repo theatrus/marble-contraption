@@ -97,6 +97,8 @@ class SpaceFillingConfig:
     grade: Grade = Grade.DOWN_SMALL  # fixed pitch; use Grade.FLAT for a level layout
     height_drop: Optional[float] = None  # if set, overrides grade to hit this exact drop (mm)
     profile: ChannelProfile = field(default_factory=ChannelProfile)
+    chamfer: float = 0.0             # >0: round each 90° corner into two 45° turns +
+                                     # a diagonal of this length (flowing, not blocky)
 
     def __post_init__(self):
         if self.radius is None:
@@ -167,13 +169,53 @@ def _square_segments(axiom: str, rules: dict, config: "SpaceFillingConfig"):
     return _square_pieces_from_headings(headings, config)
 
 
+def _chamfered_pieces_from_headings(headings: List[int], config, diag: float):
+    """Like :func:`_square_pieces_from_headings`, but each 90° corner becomes two 45°
+    turns with a ``diag``-long diagonal straight cutting across it (so the track
+    flows). The corner now projects ``R + 0.707·diag`` onto each leg (vs ``R`` for a
+    90° arc), so both adjacent straights are shortened by ``0.707·diag`` — which keeps
+    every run on its original grid line (no drift). Needs ``straight`` ≥ √2·diag."""
+    runs, turns = runs_and_turns(headings)
+    R, cell, p = config.radius, config.cell, config.profile
+    consume = R + diag * _SQRT2 / 2.0  # the corner's projection onto each leg
+    n = len(runs)
+
+    lens = [count * cell - (consume if j > 0 else 0.0) - (consume if j < n - 1 else 0.0)
+            for j, count in enumerate(runs)]
+    if config.height_drop is not None:
+        arc = len(turns) * 2.0 * R * math.radians(45.0)  # two 45° arcs per corner
+        plan = sum(max(0.0, L) for L in lens) + len(turns) * diag + arc
+        grade = Grade(-math.degrees(math.atan2(config.height_drop, plan)))
+    else:
+        grade = config.grade
+
+    pieces = []
+    for j, L_s in enumerate(lens):
+        if L_s < -1e-6:
+            raise ValueError(
+                f"run {j} too short to chamfer (diag={diag:.1f}); reduce chamfer or raise straight"
+            )
+        if L_s > 1e-6:
+            pieces.append(_straight_piece(p, L_s, grade, f"s{j}"))
+        if j < n - 1:
+            hand = turns[j]
+            pieces.append(_turn_piece(p, R, hand, grade, f"c{j}a", turn_deg=45.0))
+            if diag > 1e-6:
+                pieces.append(_straight_piece(p, diag, grade, f"d{j}"))
+            pieces.append(_turn_piece(p, R, hand, grade, f"c{j}b", turn_deg=45.0))
+    return pieces
+
+
 def _square_pieces_from_headings(headings: List[int], config):
     """Turn a sequence of 90°-grid edge headings into descending Segment pieces.
 
     Shared by the L-system curves (Hilbert/Moore) and the random-walk generator —
     anything that produces a square-grid heading list. ``config`` needs ``radius``,
-    ``cell``, ``profile``, ``grade``, ``height_drop``.
+    ``cell``, ``profile``, ``grade``, ``height_drop``. With ``config.chamfer > 0`` the
+    90° corners are rounded into flowing 45° pairs.
     """
+    if getattr(config, "chamfer", 0.0) > 0.0:
+        return _chamfered_pieces_from_headings(headings, config, config.chamfer)
     runs, turns = runs_and_turns(headings)
 
     R, cell, p = config.radius, config.cell, config.profile

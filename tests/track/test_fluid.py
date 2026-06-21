@@ -5,13 +5,15 @@ import random
 import pytest
 
 from marble_contraption.track import primitives
-from marble_contraption.track import ChannelProfile, Track
+from marble_contraption.track import ChannelProfile, Grade, Track
 from marble_contraption.track.spacefill import (
     RandomWalkConfig,
+    SpaceFillingConfig,
     _runs_and_turns_8,
     _backtrack_walk8_headings,
     fluid_random_walk_headings,
     generate_fluid,
+    generate_hilbert,
     generate_random,
     track_stats,
 )
@@ -47,6 +49,20 @@ def test_fluid_random_is_planar_and_flows():
     assert any(hh % 2 == 1 for hh in hd)
     _, turns = _runs_and_turns_8(hd)
     assert all(td in (45.0, 90.0) for td, _ in turns)
+
+
+@requires_cad
+def test_chamfered_hilbert_flows_and_stays_collision_free():
+    # Rounding each 90° corner into two 45° turns adds pieces but must NOT drift the
+    # runs off their grid lines (else the passes collide).
+    p = ChannelProfile(marble_diameter=16.0)
+    blocky = generate_hilbert(SpaceFillingConfig(order=2, straight=20.0, chamfer=0.0,
+                                                 grade=Grade.FLAT, profile=p))
+    fluid = generate_hilbert(SpaceFillingConfig(order=2, straight=20.0, chamfer=12.0,
+                                                grade=Grade.FLAT, profile=p))
+    assert len(fluid.placed) > len(blocky.placed)  # corners split 90° -> two 45°
+    assert all(a.mates_with(b) for a, b in fluid.joints())
+    assert fluid.collisions() == []
 
 
 @requires_cad

@@ -18,20 +18,24 @@ from marble_contraption.track.spacefill import (
 )
 
 
-def build(order=2, grade=Grade.DOWN_SMALL, straight=0.0):
+def build(order=2, grade=Grade.DOWN_SMALL, straight=20.0, chamfer=12.0):
     cfg = SpaceFillingConfig(
         order=order,
-        # radius defaults to profile.min_curve_radius (a clean, non-pinching turn);
-        # straight=0 packs to the corner-radius limit (cell = 2R), the tightest clean
-        # planar footprint — curves chain directly with no wasted gap.
+        # radius defaults to profile.min_curve_radius (a clean, non-pinching turn).
+        # chamfer>0 rounds each 90° corner into two 45° turns + a diagonal so the
+        # Hilbert flows instead of reading as a blocky grid; it needs room
+        # (straight ≥ √2·chamfer). For the tightest *blocky* layout use
+        # straight=0, chamfer=0 (cell = 2R, no wasted gap).
         straight=straight,
+        chamfer=chamfer,
         grade=grade,
         profile=ChannelProfile(marble_diameter=16.0),
     )
     track = generate_hilbert(cfg)
     st = track_stats(track)
     fw, fh = st["footprint_mm"]
-    print(f"Hilbert order {order}, grade {grade.name}:")
+    style = f"chamfered/{chamfer:.0f}mm" if chamfer else "blocky"
+    print(f"Hilbert order {order}, grade {grade.name} ({style}):")
     print(f"  pieces:    {st['pieces']}")
     print(f"  footprint: {fw:.0f} x {fh:.0f} mm")
     print(f"  descent:   {st['total_drop_mm']:.1f} mm (monotone={st['descends_monotonically']})")
