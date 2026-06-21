@@ -1,9 +1,10 @@
 """Random descending track on the grid (seeded, fixed start/end).
 
-A seeded self-avoiding walk wanders the 90° grid from a fixed start cell to a
-fixed end cell — different per seed — then descends along it at a target height
-drop. Self-avoidance guarantees the track never overlaps itself (collision-free);
-the corners use the same clean radius and grades as the structured generators.
+A seeded self-avoiding walk wanders from a fixed start cell to a fixed end cell —
+different per seed — then descends along it at a target height drop. By default the
+walk is **8-connected** (`fluid=True`), so it flows with 45°/90° turns instead of a
+rigid 90° grid; diagonal X-crossings are forbidden so it stays planar and never
+overlaps itself (collision-free). Set `fluid=False` for the classic 90°-only walk.
 
 Run:  uv run python examples/tracks/random_demo.py
 """

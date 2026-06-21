@@ -25,7 +25,9 @@ def build(grid=(8, 8), n_steps=200, clearance=6.0, seed=0):
     # n_steps ~ 3 * grid cells then stacks that to a full ~3-layer footprint.
     p = ChannelProfile(marble_diameter=16.0)
     wc = RandomWalkConfig(grid=grid, profile=p)
-    track = generate_stacked_dense(wc, n_steps=n_steps, clearance=clearance, seed=seed)
+    # fluid=False keeps the classic 90° square-grid stacking (the fluid 45° variant
+    # is the default now, and is shown by fluid_demo.py).
+    track = generate_stacked_dense(wc, n_steps=n_steps, clearance=clearance, seed=seed, fluid=False)
     st = track_stats(track)
     fw, fh = st["footprint_mm"]
     pitch = abs(track.placed[0].exit.grade.pitch_deg)

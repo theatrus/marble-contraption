@@ -10,7 +10,9 @@ from marble_contraption.track.spacefill import (
     RandomWalkConfig,
     _runs_and_turns_8,
     _backtrack_walk8_headings,
+    fluid_random_walk_headings,
     generate_fluid,
+    generate_random,
     track_stats,
 )
 
@@ -27,6 +29,32 @@ def test_walk8_uses_diagonals_and_gentle_turns():
     # turns are gentle: only 45° or 90°, never a 135° kink or a reversal
     _, turns = _runs_and_turns_8(h)
     assert turns and all(td in (45.0, 90.0) for td, _ in turns)
+
+
+def test_walk8_bias_prefers_45_over_90():
+    # the gentle bias should make 45° turns dominate (it flows, not corners)
+    h = max((_backtrack_walk8_headings(7, 7, 8, 50, random.Random(s), gentle=3.0) for s in range(8)), key=len)
+    _, turns = _runs_and_turns_8(h)
+    n45 = sum(1 for td, _ in turns if td == 45.0)
+    assert n45 > sum(1 for td, _ in turns if td == 90.0)
+
+
+def test_fluid_random_is_planar_and_flows():
+    # the 8-connected self-avoiding random walk uses diagonals, turns gently, and
+    # (X-crossings forbidden) stays planar.
+    cfg = RandomWalkConfig(grid=(6, 6), seed=3)
+    hd = fluid_random_walk_headings(cfg)
+    assert any(hh % 2 == 1 for hh in hd)
+    _, turns = _runs_and_turns_8(hd)
+    assert all(td in (45.0, 90.0) for td, _ in turns)
+
+
+@requires_cad
+def test_fluid_random_collision_free():
+    p = ChannelProfile(marble_diameter=16.0)
+    track = generate_random(RandomWalkConfig(grid=(6, 6), seed=7, height_drop=150.0, profile=p))
+    assert all(a.mates_with(b) for a, b in track.joints())
+    assert track.collisions() == []
 
 
 @requires_cad

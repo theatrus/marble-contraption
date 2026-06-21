@@ -404,6 +404,7 @@ class RandomWalkConfig:
     grade: Grade = Grade.DOWN_SMALL
     height_drop: Optional[float] = None
     profile: ChannelProfile = field(default_factory=ChannelProfile)
+    fluid: bool = True                         # 8-connected (45°) walk -> flowing turns
 
     def __post_init__(self):
         if self.radius is None:
@@ -458,6 +459,66 @@ def random_walk_headings(config: RandomWalkConfig) -> List[int]:
     return [_STEP_HEADING[(b[0] - a[0], b[1] - a[1])] for a, b in zip(best[:-1], best[1:])]
 
 
+def _one_fluid_path(w, h, start, end, rng):
+    """One self-avoiding **8-connected** path from start to end (or None), restricted
+    to gentle turns (straight, ±45°, ±90° — no 135° kinks) so it flows. Diagonal
+    moves that would form an X-crossing with an already-used diagonal are forbidden,
+    so the path stays planar (never crosses itself) even with diagonals."""
+    visited = {start}
+    path = [start]
+    diag_edges = set()
+
+    def rec(cell, heading):
+        if cell == end:
+            return True
+        cands = []
+        for hh, (dx, dy) in enumerate(_DIR8):
+            if heading is not None and (hh - heading) % 8 not in (0, 1, 2, 6, 7):
+                continue  # only straight / ±45° / ±90°
+            n = (cell[0] + dx, cell[1] + dy)
+            if not (0 <= n[0] < w and 0 <= n[1] < h) or n in visited:
+                continue
+            if dx != 0 and dy != 0:  # diagonal -> reject if it crosses a used diagonal
+                cross = frozenset(((cell[0] + dx, cell[1]), (cell[0], cell[1] + dy)))
+                if cross in diag_edges:
+                    continue
+            cands.append((hh, n, dx, dy))
+        rng.shuffle(cands)
+        if heading is not None:  # bias the search toward 45° turns (flow over right angles)
+            cands.sort(key=lambda c: _TURN_PREF[min((c[0] - heading) % 8, 8 - (c[0] - heading) % 8)],
+                       reverse=True)
+        for hh, n, dx, dy in cands:
+            visited.add(n)
+            path.append(n)
+            de = frozenset((cell, n)) if (dx and dy) else None
+            if de:
+                diag_edges.add(de)
+            if rec(n, hh):
+                return True
+            visited.discard(n)
+            path.pop()
+            if de:
+                diag_edges.discard(de)
+        return False
+
+    return list(path) if rec(start, None) else None
+
+
+def fluid_random_walk_headings(config: RandomWalkConfig) -> List[int]:
+    """Seeded self-avoiding **8-connected** walk start→end → 45°-grid edge headings."""
+    w, h = config.grid
+    rng = random.Random(config.seed)
+    best = None
+    for _ in range(max(1, config.tries)):
+        path = _one_fluid_path(w, h, config.start, config.end, rng)
+        if path and (best is None or len(path) > len(best)):
+            best = path
+    if best is None or len(best) < 2:
+        raise ValueError(f"no fluid path from {config.start} to {config.end} on {config.grid}")
+    inv = {v: k for k, v in enumerate(_DIR8)}
+    return [inv[(b[0] - a[0], b[1] - a[1])] for a, b in zip(best[:-1], best[1:])]
+
+
 def random_walk_segments(config: RandomWalkConfig):
     """Build the ordered Segment primitives for a random descending track."""
     if config.straight < 0:
@@ -466,6 +527,12 @@ def random_walk_segments(config: RandomWalkConfig):
         raise ValueError(
             f"radius {config.radius} too small; need >= {config.profile.min_curve_radius:.2f}"
         )
+    if config.fluid:
+        # 8-connected flowing walk; step a touch wider than 2R so diagonal passes
+        # keep clear of orthogonal ones (a diagonal centre passes ~0.71·step from an
+        # adjacent cell centre, which must stay > the track width).
+        step = max(2.0 * config.radius, 1.45 * config.profile.total_width)
+        return _fluid_pieces_from_headings(fluid_random_walk_headings(config), config, step)
     return _square_pieces_from_headings(random_walk_headings(config), config)
 
 
@@ -568,6 +635,7 @@ def generate_stacked_dense(
     clearance: float = 6.0,
     seed: int = 0,
     tries: int = 16,
+    fluid: bool = True,
 ) -> Track:
     """Compact, varied, stacked track from a single *tabu* random walk.
 
@@ -576,7 +644,14 @@ def generate_stacked_dense(
     are off-limits so re-crossings are far apart on the path; the descent is then
     solved (flat layout → tightest crossing → pitch) so every re-crossing clears by
     ``clearance``. Compact (one footprint) + variable + collision-free.
+
+    ``fluid`` (default) routes through the 8-connected :func:`generate_fluid` walk so
+    the track flows with 45°/90° turns; ``fluid=False`` keeps the original 90°-only
+    square grid.
     """
+    if fluid:
+        return generate_fluid(walk_cfg, n_steps=n_steps, tabu=tabu, clearance=clearance,
+                              seed=seed, tries=tries)
     p = walk_cfg.profile
     w, h = walk_cfg.grid
     if tabu is None:
@@ -686,10 +761,16 @@ def _fluid_pieces_from_headings(headings, config, step):
     return pieces
 
 
-def _backtrack_walk8_headings(w, h, tabu_k, target, rng, start=(0, 0), max_expansions=400_000):
+_TURN_PREF = {1: 2.0, 0: 1.0, 2: 0.0}  # 45° turn > straight > 90° turn (higher = preferred)
+
+
+def _backtrack_walk8_headings(w, h, tabu_k, target, rng, start=(0, 0), gentle=3.0, max_expansions=400_000):
     """Backtracking DFS on the 8-connected grid, restricted to gentle turns
-    (straight, ±45°, ±90° — no 135° kinks, no reversal) so the path flows. Same
-    Warnsdorff-ordered search as the square walk; returns the longest heading list."""
+    (straight, ±45°, ±90° — no 135° kinks, no reversal) so the path flows. Search is
+    Warnsdorff-ordered (move to the most-constrained cell first, to fill), with a
+    ``gentle`` bias that prefers 45° turns over straights over 90° corners — higher
+    ``gentle`` ⇒ smoother/more-diagonal flow (fewer right angles). Returns the
+    longest heading list."""
     def candidates(path, heading):
         recent = set(path[-tabu_k:])
         cur = path[-1]
@@ -705,9 +786,17 @@ def _backtrack_walk8_headings(w, h, tabu_k, target, rng, start=(0, 0), max_expan
                     x = (nb[0] + d2[0], nb[1] + d2[1])
                     if 0 <= x[0] < w and 0 <= x[1] < h and x not in r2:
                         onward += 1
-                opts.append((onward, hh, nb))
+                if heading is None:
+                    pref = 0.0
+                else:
+                    delta = (hh - heading) % 8
+                    pref = _TURN_PREF[min(delta, 8 - delta)]
+                # higher score tried first (popped from the end): Warnsdorff (low
+                # onward) primary, 45°-preference as the gentle bias.
+                score = (8 - onward) + gentle * pref
+                opts.append((score, hh, nb))
         rng.shuffle(opts)
-        opts.sort(key=lambda o: o[0], reverse=True)
+        opts.sort(key=lambda o: o[0])  # ascending; pop() takes the highest score
         return [(hh, nb) for _, hh, nb in opts]
 
     path = [start]
