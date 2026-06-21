@@ -462,10 +462,18 @@ Consolidated list of agreed-but-unbuilt work (newest at top):
    Remaining gaps are inherent to the flowsnake (the 120° fillet `R·tan60°` is
    unavoidably larger than Hilbert's `R`; reducing the radius would re-pinch).
    Further density would need a fundamentally different hex packing.
-3. **Per-layer variation in stacking.** Every stacked layer is currently an
-   identical Moore loop. Add rotated/mirrored alternate layers for variety (ties
-   into the mirrored-boustrophedon option in §9.9); keep them aligned to one
-   footprint and collision-free.
+3. **Per-layer variation in stacking** — *harder than it looks; needs a
+   per-crossing clearance solve.* Every stacked layer is currently an identical
+   Moore loop. Identical layers get uniform clearance **for free**: at any shared
+   XY the two passes are at the same loop phase, so the Z gap is exactly
+   `layer_spacing` everywhere. **Varying the layers breaks that** — a late pass of
+   one layer can sit directly above an early pass of the next at near-zero Z gap.
+   (Verified: naive 90°-rotated layers give 30 collisions.) So variation must be
+   coupled with a per-crossing clearance check/solve (item 5): for each XY-crossing
+   of differing layers, ensure `path_distance × descent_rate ≥ clearance`, and
+   raise the descent (or reject) otherwise. Approaches: (a) varied random loops
+   sharing fixed endpoints + per-crossing solve; (b) rotate/mirror about the
+   footprint centre + per-crossing solve. Do this *with* item 5.
 4. **Mirrored-boustrophedon stacking** (open Hilbert/Gosper layers) — test vs the
    Moore closed-loop approach (§9.9).
 5. **Precise clearance-margin verifier** — report the true min vertical gap between
