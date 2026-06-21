@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 import random
+from collections import deque
 from dataclasses import dataclass, field, replace
 from typing import List, Optional, Tuple
 
@@ -474,6 +475,82 @@ def generate_random(config: Optional[RandomWalkConfig] = None, **kwargs) -> Trac
         config = RandomWalkConfig(**kwargs)
     pieces = random_walk_segments(config)
     return Track(pieces[0]).extend(pieces[1:])
+
+
+def _tabu_walk_headings(w, h, rng, n_steps, tabu_k, start=(0, 0), heading0=0):
+    """Random grid walk that avoids cells visited in the last ``tabu_k`` steps but
+    may revisit older cells. Recent-avoidance keeps re-crossings far enough apart on
+    the path that the descent can clear them; older revisits stack into new layers.
+    """
+    moves = {0: (1, 0), 1: (0, 1), 2: (-1, 0), 3: (0, -1)}
+    pos, heading = start, heading0
+    recent = deque([start], maxlen=tabu_k)
+    headings = []
+    for _ in range(n_steps):
+        recent_set = set(recent)
+        cands = []
+        for hh in (heading, (heading + 1) % 4, (heading - 1) % 4):  # straight/L/R, no reversal
+            dx, dy = moves[hh]
+            nb = (pos[0] + dx, pos[1] + dy)
+            if 0 <= nb[0] < w and 0 <= nb[1] < h and nb not in recent_set:
+                cands.append((hh, nb))
+        if not cands:
+            break
+        hh, nb = rng.choice(cands)
+        headings.append(hh)
+        recent.append(nb)
+        pos, heading = nb, hh
+    return headings
+
+
+def generate_stacked_dense(
+    walk_cfg: RandomWalkConfig,
+    n_steps: int = 80,
+    tabu: Optional[int] = None,
+    clearance: float = 6.0,
+    seed: int = 0,
+    tries: int = 16,
+) -> Track:
+    """Compact, varied, stacked track from a single *tabu* random walk.
+
+    The walk wanders one ``grid`` footprint with variable-length sweeps, re-crossing
+    its own footprint at lower levels (the "stack"). ``tabu`` recently-visited cells
+    are off-limits so re-crossings are far apart on the path; the descent is then
+    solved (flat layout → tightest crossing → pitch) so every re-crossing clears by
+    ``clearance``. Compact (one footprint) + variable + collision-free.
+    """
+    p = walk_cfg.profile
+    w, h = walk_cfg.grid
+    if tabu is None:
+        # spread re-crossings far enough that a gentle ~8° descent clears them
+        gap = (p.loaded_height + clearance) / (walk_cfg.cell * math.tan(math.radians(8.0)))
+        tabu = max(6, int(math.ceil(gap)))
+    # the tabu walk dead-ends unpredictably on small grids; keep the longest of
+    # `tries` seeds so we get a walk that actually wanders and re-crosses.
+    headings = max((_tabu_walk_headings(w, h, random.Random(seed + k), n_steps, tabu)
+                    for k in range(max(1, tries))), key=len)
+    if len(headings) < 4:
+        raise ValueError("walk too short; use a larger grid or smaller tabu")
+
+    width = p.total_width
+    min_path_gap = 3.0 * walk_cfg.cell
+    flat = _square_pieces_from_headings(headings, replace(walk_cfg, grade=Grade.FLAT, height_drop=None))
+    sep = Track(flat[0]).extend(flat[1:]).crossing_separation(width, min_path_gap)
+
+    needed = p.loaded_height + clearance
+    if sep == math.inf:
+        pitch = abs(Grade.DOWN_SMALL.pitch_deg)
+    else:
+        ratio = needed / sep
+        if ratio >= 1.0:
+            raise ValueError(
+                f"tightest re-crossing ({sep:.0f}mm apart) can't clear {needed:.0f}mm; "
+                f"raise tabu (spread re-crossings) or lower clearance"
+            )
+        pitch = math.degrees(math.asin(ratio))
+
+    graded = _square_pieces_from_headings(headings, replace(walk_cfg, grade=Grade(-pitch), height_drop=None))
+    return Track(graded[0]).extend(graded[1:])
 
 
 # --------------------------------------------------------------------------- #
