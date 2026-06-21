@@ -489,14 +489,17 @@ Consolidated list of agreed-but-unbuilt work (newest at top):
 9. **Supports (M5)** — original Stages 5–8, per segment.
 10. **Legacy API cleanup** — deprecate / move `generation.py`'s loft path; resolve
     the `TrackProfile` vs `ChannelProfile` near-collision (§8).
-11. **Optional support structures** (revives the original Stages 5–8). 🟡 **First
-    version done** — `track.supports.generate_supports`: tapered **posts** from a
-    base plate (an edge of the bounding box) up to grid points under the track;
-    posts whose shaft would run through the track are dropped (keep-out). Clean for
-    single-layer tracks (Hilbert/random). **Still to do:** organic **tree** supports
-    (space colonization) that branch from the bbox edges and route *around* the
-    channel space — needed for stacked tracks, where a vertical post would hit a
-    lower pass (so most posts get dropped). Optional per build.
+11. **Optional support structures** (revives the original Stages 5–8). ✅ **Done** —
+    two generators in `track.supports`: `generate_supports` (tapered **posts** from a
+    base plate up to grid points, keep-out drops posts that hit the track — best for
+    single-layer tracks) and `generate_tree_supports` (**space colonization**: roots
+    on the bbox perimeter grow branches toward attachment-point attractors; growth
+    that enters the channel volume is rejected, so branches route *around* the track
+    and reach in from below — works on stacked tracks). `examples/tracks/all_supports.py`
+    writes a `<name>_supported.png/.stl` for every track style. **Known limit:** the
+    tree covers the lower/accessible passes well but doesn't yet fully support the top
+    of a tall stack — a tuning follow-up (stronger upward routing around the outside,
+    attractors per pass, branch-to-branch merging).
 12. ~~**Long variable sweeps & twists.**~~ ✅ **Done** — two styles:
     `generate_stacked_random` (sprawling organic descent — per-layer random loops +
     twist) and `generate_stacked_dense` (compact: one tabu random walk that
