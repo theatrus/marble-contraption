@@ -504,3 +504,12 @@ Consolidated list of agreed-but-unbuilt work (newest at top):
     `generate_stacked_random` (sprawling organic descent — per-layer random loops +
     twist) and `generate_stacked_dense` (compact: one tabu random walk that
     re-crosses its own footprint, descent solved for clearance). Both collision-free.
+    Tuning notes: **`tabu` sets the pitch** (re-crossing spacing); **`n_steps` sets the
+    fill** (≈3× grid cells → a full ~3-layer stack; the old default 80 only reached
+    ~1.5 layers); **`grid` sets the footprint**. High `tabu` starves the walk (it
+    dead-ends), so the gentle-descent end is capped — going gentler needs a bigger grid.
+13. **`Track.collisions()` is O(n²) booleans** → OOMs/hangs past ~90 pieces. Fine for
+    small tracks, but the long generators (dense/varied/random) are collision-free *by
+    construction* (the clearance solver), so verify them with the fast geometric
+    `crossing_clearance` instead. TODO: a spatial-hash / AABB broad-phase so
+    `collisions()` scales to large assemblies.
