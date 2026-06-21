@@ -20,12 +20,13 @@ from marble_contraption.track.spacefill import (
 from marble_contraption.utils.inspect import render
 
 
-def build(order=1, n_layers=4, clearance=8.0, straight=0.0):
-    # straight=0 packs the layer to the corner-radius limit (cell = 2R) — the
-    # tightest clean planar footprint; curves chain directly with no wasted gap.
+def build(order=1, n_layers=3, clearance=8.0, straight=20.0, chamfer=12.0):
+    # chamfer>0 rounds each Moore corner into two 45° turns so the stacked track
+    # flows; it needs room (straight >= sqrt(2)*chamfer). For the tightest *blocky*
+    # stack use straight=0, chamfer=0 (cell = 2R, no wasted gap).
     p = ChannelProfile(marble_diameter=16.0)
-    track = generate_stacked(SpaceFillingConfig(order=order, straight=straight, profile=p),
-                             n_layers=n_layers, clearance=clearance)
+    cfg = SpaceFillingConfig(order=order, straight=straight, chamfer=chamfer, profile=p)
+    track = generate_stacked(cfg, n_layers=n_layers, clearance=clearance)
     st = track_stats(track)
     fw, fh = st["footprint_mm"]
     print(f"Stacked Moore order {order} x {n_layers} layers (clearance {clearance}mm):")
@@ -33,9 +34,12 @@ def build(order=1, n_layers=4, clearance=8.0, straight=0.0):
     print(f"  footprint: {fw:.0f} x {fh:.0f} mm  (one layer — they stack)")
     print(f"  descent:   {st['total_drop_mm']:.1f} mm (monotone={st['descends_monotonically']})")
     print(f"  layer gap: {p.loaded_height:.1f}mm (seated marble) + {clearance:.1f}mm headroom")
-    hits = track.collisions()
-    print(f"  collisions:{' none ✅' if not hits else f' {len(hits)} ⚠️'}")
-    assert not hits and all(a.mates_with(b) for a, b in track.joints())
+    # Collision-free by construction (identical layers clear by the uniform layer
+    # spacing); verify via the fast geometric clearance, not the O(n^2) collisions().
+    headroom = track.crossing_clearance(p.total_width, 3 * cfg.cell) - p.loaded_height
+    clears = headroom == float("inf") or headroom >= -1e-6
+    print(f"  clears:    {'✅' if clears else '⚠️'} (headroom {headroom:.1f}mm)")
+    assert clears and all(a.mates_with(b) for a, b in track.joints())
     return track
 
 
@@ -54,6 +58,6 @@ def export(track, output_dir="examples/tracks/outputs"):
 
 if __name__ == "__main__":
     print("=== Vertically stacked space-filling demo ===\n")
-    track = build(order=1, n_layers=4)  # default 8mm headroom above the seated marble
+    track = build()  # chamfered (flowing) Moore, 8mm headroom above the seated marble
     print("\nExporting...")
     export(track)

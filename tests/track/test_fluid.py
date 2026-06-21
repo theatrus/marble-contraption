@@ -15,6 +15,7 @@ from marble_contraption.track.spacefill import (
     generate_fluid,
     generate_hilbert,
     generate_random,
+    generate_stacked,
     track_stats,
 )
 
@@ -63,6 +64,18 @@ def test_chamfered_hilbert_flows_and_stays_collision_free():
     assert len(fluid.placed) > len(blocky.placed)  # corners split 90° -> two 45°
     assert all(a.mates_with(b) for a, b in fluid.joints())
     assert fluid.collisions() == []
+
+
+@requires_cad
+def test_chamfered_moore_stacks_clear():
+    # the chamfer must flow through the stacked Moore generator without breaking the
+    # return-to-start connector or the layer clearance.
+    p = ChannelProfile(marble_diameter=16.0)
+    cfg = SpaceFillingConfig(order=1, straight=20.0, chamfer=12.0, profile=p)
+    track = generate_stacked(cfg, n_layers=2, clearance=8.0)
+    assert all(a.mates_with(b) for a, b in track.joints())
+    hr = track.crossing_clearance(p.total_width, 3 * cfg.cell) - p.loaded_height
+    assert hr == float("inf") or hr >= -1e-6
 
 
 @requires_cad
