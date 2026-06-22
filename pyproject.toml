@@ -12,10 +12,12 @@ dependencies = [
     "scipy>=1.10.0",
     "trimesh[easy]>=4.0.0",
     "build123d>=0.5.0",
+    "matplotlib>=3.5.0",
 ]
 
 [project.scripts]
 marble-contraption = "marble_contraption:main"
+marble-profile = "marble_contraption.cli.profile_viewer:main"
 
 [build-system]
 requires = ["hatchling"]

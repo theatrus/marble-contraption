@@ -46,6 +46,8 @@ class TrackProfile:
     wall_height: float = 12.0            # mm (above channel floor)
     floor_thickness: float = 4.0         # mm (thicker floor for strength)
     fillet_radius: float = 1.0           # mm (rounding edges)
+    use_banking: bool = True             # Apply banking angles from physics simulation
+    max_banking_degrees: float = 15.0    # Maximum banking angle in degrees
     
     def __post_init__(self):
         """Validate profile parameters and set optimal defaults for spherical channels."""
@@ -308,8 +310,8 @@ class TrackGenerator:
             profile_sections = []
             path_positions = []
             
-            # Sample points along the path (every 10th point to reduce complexity)
-            for i in range(0, len(path.points), 10):
+            # Sample points along the path (every 5th point for better banking capture)
+            for i in range(0, len(path.points), 5):
                 point = path.points[i]
                 path_positions.append(point.position)
             
@@ -378,14 +380,72 @@ class TrackGenerator:
                 else:
                     perp_vector = Vector(1, 0, 0)
                 
-                # Create plane where:
-                # - Normal is path direction (for loft direction)
-                # - Z-dir is world Z (U opens upward)
-                # - X-dir is perpendicular vector
-                plane = Plane(origin=plane_origin, z_dir=path_dir, x_dir=perp_vector)
+                # Get banking angle first if enabled
+                bank_angle = 0.0
+                if self.profile.use_banking and physics_sim is not None:
+                    # Find closest physics point to current position  
+                    path_index = i * 5  # Convert profile index back to path index
+                    if path_index < len(physics_sim.physics_points):
+                        raw_bank_angle = physics_sim.physics_points[path_index].bank_angle
+                        
+                        # Clamp banking to reasonable limits
+                        import math
+                        max_bank_radians = math.radians(self.profile.max_banking_degrees)
+                        bank_angle = max(-max_bank_radians, min(max_bank_radians, raw_bank_angle))
+                        
+                        if abs(bank_angle) > 1e-6 and i < 5:  # Print first few banking applications
+                            print(f"   🏦 Banking applied at section {i}: {math.degrees(bank_angle):.1f}° (from {math.degrees(raw_bank_angle):.1f}°)")
+                        elif i == 0:
+                            print(f"   🏦 First section: no banking needed (angle: {math.degrees(raw_bank_angle):.1f}°)")
+
+                # Apply banking by rotating the perpendicular vector around path direction
+                if abs(bank_angle) > 1e-6:
+                    # Manual rotation of perp_vector around path_dir by bank_angle
+                    import math
+                    cos_angle = math.cos(bank_angle)
+                    sin_angle = math.sin(bank_angle)
+                    
+                    # Use Rodrigues' rotation formula: v_rot = v*cos(θ) + (k×v)*sin(θ) + k*(k·v)*(1-cos(θ))
+                    # where k is the unit axis (path_dir), v is the vector to rotate (perp_vector)
+                    k = path_dir.normalized()  # rotation axis
+                    v = perp_vector.normalized()  # vector to rotate
+                    
+                    k_dot_v = k.dot(v)
+                    k_cross_v = k.cross(v)
+                    
+                    banked_perp_vector = v * cos_angle + k_cross_v * sin_angle + k * k_dot_v * (1 - cos_angle)
+                else:
+                    banked_perp_vector = perp_vector
+                
+                # Create plane with (potentially banked) orientation
+                plane = Plane(origin=plane_origin, z_dir=path_dir, x_dir=banked_perp_vector)
                 
                 # Position profile on this plane
                 positioned_profile = plane * profile_sketch
+                
+                # Show summary of banking distribution and verify correlation
+                if i == 0:
+                    banking_count = 0
+                    max_banking = 0.0
+                    high_banking_sections = []
+                    for check_i in range(len(path_positions)):
+                        check_index = check_i * 5
+                        if check_index < len(physics_sim.physics_points):
+                            check_angle = physics_sim.physics_points[check_index].bank_angle
+                            clamped_angle = max(-max_bank_radians, min(max_bank_radians, check_angle))
+                            if abs(clamped_angle) > 1e-6:
+                                banking_count += 1
+                                max_banking = max(max_banking, abs(clamped_angle))
+                            # Track sections with significant banking (>10°)
+                            if math.degrees(abs(clamped_angle)) > 10.0:
+                                high_banking_sections.append((check_i, check_index, math.degrees(clamped_angle)))
+                    
+                    print(f"   🏦 Banking summary: {banking_count}/{len(path_positions)} sections banked, max {math.degrees(max_banking):.1f}°")
+                    if high_banking_sections:
+                        print(f"   🏦 High banking sections (>10°):")
+                        for section_i, path_i, angle in high_banking_sections:
+                            print(f"       Section {section_i} (path point {path_i}): {angle:.1f}°")
+                
                 profile_sections.append(positioned_profile)
             
             print(f"   Lofting between {len(profile_sections)} profile sections...")

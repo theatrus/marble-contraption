@@ -66,20 +66,40 @@ def create_serpentine_demo():
         # The new thin profile parameters are handled in _create_channel_profile
     )
     
-    # Generate 3D geometry
-    print("   🏗️  Generating track geometry...")
-    geometry = create_track_geometry(path, physics_sim, profile)
-    analysis = analyze_track_geometry(geometry)
+    # Generate 3D geometry with banking
+    print("   🏗️  Generating banked track geometry...")
+    profile_banked = TrackProfile(
+        style=TrackStyle.CHANNEL,
+        marble_diameter=16.0,
+        use_banking=True,  # Enable banking
+        max_banking_degrees=15.0
+    )
+    geometry_banked = create_track_geometry(path, physics_sim, profile_banked)
+    analysis_banked = analyze_track_geometry(geometry_banked)
     
-    print(f"   Track: {analysis['geometry']['volume_cm3']:.1f}cm³")
-    print(f"   Support points: {analysis['support']['attachment_points']}")
+    print(f"   Banked track: {analysis_banked['geometry']['volume_cm3']:.1f}cm³")
+    
+    # Generate 3D geometry without banking for comparison
+    print("   🏗️  Generating non-banked track geometry...")
+    profile_flat = TrackProfile(
+        style=TrackStyle.CHANNEL,
+        marble_diameter=16.0,
+        use_banking=False  # Disable banking
+    )
+    geometry_flat = create_track_geometry(path, None, profile_flat)  # No physics data
+    analysis_flat = analyze_track_geometry(geometry_flat)
+    
+    print(f"   Flat track: {analysis_flat['geometry']['volume_cm3']:.1f}cm³")
+    print(f"   Support points: {analysis_banked['support']['attachment_points']}")
     
     return {
         'path': path,
         'physics_sim': physics_sim,
         'physics_analysis': physics_analysis,
-        'profile': profile,
-        'geometry': geometry,
+        'profile_banked': profile_banked,
+        'geometry_banked': geometry_banked,
+        'profile_flat': profile_flat,
+        'geometry_flat': geometry_flat,
         'config': curve_config
     }
 
@@ -90,16 +110,22 @@ def export_serpentine_demo(demo_data, output_dir="examples/tracks/outputs"):
     output_path.mkdir(parents=True, exist_ok=True)
     
     path = demo_data['path']
-    geometry = demo_data['geometry']
+    geometry_banked = demo_data['geometry_banked']
+    geometry_flat = demo_data['geometry_flat']
     physics_analysis = demo_data['physics_analysis']
     config = demo_data['config']
     
-    # Export 3D files
-    stl_file = output_path / "serpentine_demo_track.stl"
-    step_file = output_path / "serpentine_demo_track.step"
+    # Export 3D files - both banked and flat versions
+    stl_banked_file = output_path / "serpentine_demo_track_BANKED.stl"
+    stl_flat_file = output_path / "serpentine_demo_track_FLAT.stl"
+    step_file = output_path / "serpentine_demo_track_banked.step"
     
-    geometry.export_stl(str(stl_file))
-    geometry.export_step(str(step_file))
+    print(f"   📁 Exporting banked track: {stl_banked_file.name}")
+    geometry_banked.export_stl(str(stl_banked_file))
+    geometry_banked.export_step(str(step_file))
+    
+    print(f"   📁 Exporting flat track: {stl_flat_file.name}")
+    geometry_flat.export_stl(str(stl_flat_file))
     
     # Create comprehensive documentation
     readme_file = output_path / "serpentine_demo_README.md"
@@ -127,9 +153,16 @@ def export_serpentine_demo(demo_data, output_dir="examples/tracks/outputs"):
         f.write("- **Clearance**: 0.5mm around marble for optimal guidance\\n\\n")
         
         f.write("## Files\\n")
-        f.write(f"- `{stl_file.name}` - 3D printable model\\n")
+        f.write(f"- `{stl_banked_file.name}` - 3D printable banked track\\n")
+        f.write(f"- `{stl_flat_file.name}` - 3D printable flat track (comparison)\\n")
         f.write(f"- `{step_file.name}` - CAD format for editing\\n")
         f.write(f"- `{readme_file.name}` - This documentation\\n\\n")
+        
+        f.write("## Banking Comparison\\n")
+        f.write("Two versions are provided:\\n")
+        f.write("- **BANKED**: Track profiles are rotated according to physics simulation (up to 15°)\\n")
+        f.write("- **FLAT**: Track profiles remain level for comparison\\n")
+        f.write("Load both in your 3D viewer to see the banking effect in the curves.\\n\\n")
         
         f.write("## Pipeline Demonstrated\\n")
         f.write("1. **Configurable curve generation** with physics constraints\\n")
@@ -142,7 +175,7 @@ def export_serpentine_demo(demo_data, output_dir="examples/tracks/outputs"):
         f.write("Ready for Stage 5: Support structure generation with space colonization algorithms.\\n")
     
     print(f"   ✅ Exported to: {output_path}")
-    return [str(stl_file), str(step_file), str(readme_file)]
+    return [str(stl_banked_file), str(stl_flat_file), str(step_file), str(readme_file)]
 
 
 if __name__ == "__main__":
