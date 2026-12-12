@@ -1,0 +1,156 @@
+{
+  "interface": "central-flat-v1",
+  "units": "mm",
+  "marble_diameter": 16.0,
+  "stroke": 180.0,
+  "shaft_keepout_radius": 40.0,
+  "lane_width": 18.0,
+  "outer_width": 36,
+  "port_datum": "center of rolling surface on vertical end face",
+  "key": {
+    "seat_from_face": 8.0,
+    "lateral_spacing": 27.0,
+    "hole_radius": 2.65,
+    "hole_depth": 11,
+    "pin_radius": 2.4
+  },
+  "ports": [
+    {
+      "id": "OUT1",
+      "position": [
+        75.0,
+        0.0,
+        210.0
+      ],
+      "heading": {
+        "angle_deg": 0.0
+      },
+      "grade": {
+        "pitch_deg": -6.84277341263094
+      },
+      "rail_top_z": 231.0
+    },
+    {
+      "id": "OUT2",
+      "position": [
+        -37.499999999999986,
+        64.9519052838329,
+        210.0
+      ],
+      "heading": {
+        "angle_deg": 120.0
+      },
+      "grade": {
+        "pitch_deg": -6.84277341263094
+      },
+      "rail_top_z": 231.0
+    },
+    {
+      "id": "OUT3",
+      "position": [
+        -37.500000000000036,
+        -64.95190528383287,
+        210.0
+      ],
+      "heading": {
+        "angle_deg": 240.0
+      },
+      "grade": {
+        "pitch_deg": -6.84277341263094
+      },
+      "rail_top_z": 231.0
+    },
+    {
+      "id": "IN1",
+      "position": [
+        37.50000000000001,
+        64.9519052838329,
+        53.0
+      ],
+      "heading": {
+        "angle_deg": 60.0
+      },
+      "grade": {
+        "pitch_deg": 6.84277341263094
+      },
+      "rail_top_z": 66.0
+    },
+    {
+      "id": "IN2",
+      "position": [
+        -75.0,
+        9.184850993605149e-15,
+        53.0
+      ],
+      "heading": {
+        "angle_deg": 180.0
+      },
+      "grade": {
+        "pitch_deg": 6.84277341263094
+      },
+      "rail_top_z": 66.0
+    },
+    {
+      "id": "IN3",
+      "position": [
+        37.50000000000001,
+        -64.9519052838329,
+        53.0
+      ],
+      "heading": {
+        "angle_deg": 300.0
+      },
+      "grade": {
+        "pitch_deg": 6.84277341263094
+      },
+      "rail_top_z": 66.0
+    }
+  ],
+  "clearance_samples": [
+    {
+      "stage": "load",
+      "samples": 151,
+      "nearest_mm": 8.0
+    },
+    {
+      "stage": "load",
+      "samples": 151,
+      "nearest_mm": 8.0
+    },
+    {
+      "stage": "load",
+      "samples": 151,
+      "nearest_mm": 8.0
+    },
+    {
+      "stage": "lift",
+      "samples": 181,
+      "nearest_mm": 7.991
+    },
+    {
+      "stage": "send",
+      "samples": 201,
+      "nearest_mm": 8.0
+    },
+    {
+      "stage": "lift",
+      "samples": 181,
+      "nearest_mm": 7.99
+    },
+    {
+      "stage": "send",
+      "samples": 201,
+      "nearest_mm": 8.0
+    },
+    {
+      "stage": "lift",
+      "samples": 181,
+      "nearest_mm": 7.989
+    },
+    {
+      "stage": "send",
+      "samples": 201,
+      "nearest_mm": 8.0
+    }
+  ]
+}
